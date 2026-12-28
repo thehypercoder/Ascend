@@ -1,0 +1,19 @@
+node_modules
+dist
+dist-phone
+dist-web
+.DS_Store
+data/*
+
+# personal: never uploaded
+gym/
+.claude/
+phone-qr.png
+ios/*.xcodeproj/
+ios/build/
+ios/seed.json
+ios/seed-photos/
+ios/Info.plist
+ios/team.local
+images*.jpg
+ascend-qr.png
