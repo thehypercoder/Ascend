@@ -111,7 +111,7 @@ test('storage: workouts and photos are saved, and other sites cannot write', asy
   await Promise.all([1, 2, 3].map((n) => j('/finish', { method: 'POST', body: JSON.stringify({ id: `w${n}`, sets: {} }) })));
   await j('/finish', { method: 'POST', body: JSON.stringify({ id: 'w1', sets: {} }) });
   assert.equal((await j('/state'))[1].logs.length, 3);
-  const jpg = fs.readFileSync(`${root}public/meals/bolognese.jpg`), png = fs.readFileSync(`${root}gym/1.png`);
+  const jpg = fs.readFileSync(`${root}public/meals/bolognese.jpg`), png = fs.readFileSync(`${root}ios/Assets.xcassets/AppIcon.appiconset/icon.png`);
   assert.equal((await j('/photo?view=front&date=2026-01-02', { method: 'POST', body: jpg }))[0], 200);
   const [, s] = await j('/photo?view=back&date=2026-01-01', { method: 'POST', body: png });
   assert.deepEqual(s.photos.map((p) => p.view), ['back', 'front']);
