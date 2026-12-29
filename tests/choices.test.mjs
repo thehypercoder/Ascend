@@ -84,3 +84,17 @@ test('the history shows each day with its exercises, sets and reps', async () =>
   const { did, ...before } = l; assert.equal(lines(before)[0].text, '4 × 6–10', 'workouts ticked before this still read');
   ACTIONS.mark(s, { date: day, slot: 'home', v: 'no' }); const d = diary(s.logs, s.marks); assert.deepEqual(d.map((x) => x.date), [day, '2026-12-27']); assert.deepEqual(d[0].not, ['home']);
 });
+test('tapping "I ate it" twice logs the meal once', () => {
+  const s = empty(), m = dayPlan(today, t)[0].meal, v = { date: today, items: [{ name: m.name, kcal: m.kcal, protein: m.protein, carbs: m.carbs, fat: m.fat, meal: m.id, slot: 'breakfast' }] };
+  ACTIONS.food(s, v); ACTIONS.food(s, v); assert.equal(s.foods.length, 1);
+  ACTIONS.food(s, { date: today, items: [{ ...v.items[0], slot: undefined }] }); assert.equal(s.foods.length, 2, 'the same food as an extra still counts');
+});
+test('typed food becomes a sensible rough count', async () => {
+  const { guess, weigh, appetite, FOODS } = await import('../src/data/guess.js'), read = (s, k = 1) => guess(s, k).items.map((x) => `${x.food.name} ${x.g}`).join(', ');
+  for (const f of FOODS) { const k = 4 * f.protein + 4 * f.carbs + 9 * f.fat; assert.ok(['Beer', 'Wine'].includes(f.name) || Math.abs(k - f.kcal) <= Math.max(16, f.kcal * 0.13), `${f.name}: ${f.kcal} but macros say ${k}`); }
+  assert.equal(read('200g rice, 150 g chicken'), 'Rice 200, Chicken 150'); assert.equal(read('chicken 200g with rice'), 'Chicken 200, Rice 220'); assert.equal(read('2 eggs'), 'Eggs 100'); assert.equal(read('pork 200'), 'Pork 200');
+  assert.equal(read('pork meat'), 'Pork 170'); assert.equal(read('mac and cheese'), 'Mac and cheese 350'); assert.match(read('spagetti bolognese'), /^Spaghetti bolognese/); assert.match(read('chiken and rcie'), /^Chicken \d+, Rice \d+$/);
+  const two = guess('meat and pork', 1.2), kcal = two.items.reduce((n, x) => n + weigh(x.food, x.g).kcal, 0); assert.deepEqual(two.items.map((x) => x.food.name), ['Meat', 'Pork']); assert.ok(kcal > 500 && kcal < 900, `${kcal}`);
+  assert.ok(guess('steak and rice', appetite(3000)).items[1].g > guess('steak and rice', appetite(1800)).items[1].g, 'a bigger eater gets bigger portions');
+  assert.deepEqual(guess('asdf and rice').unknown, ['asdf']); for (const s of ['', ' ', 'a', '...', '5', 'and and', '1/2', '💪', 'x'.repeat(500), '<b>', '__proto__', 'constructor', '0 eggs', '-3 eggs', '99999 kg rice']) for (const x of guess(s).items) assert.ok(x.g > 0 && x.g <= 3000, s);
+});

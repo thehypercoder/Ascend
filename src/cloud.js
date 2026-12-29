@@ -2,6 +2,7 @@
 // database, photos in its asset store, AI through your account. Changes show at once and are sent in the background;
 // without signal they wait on the phone and go out later.
 import { ACTIONS, empty, bad, workable, photosToAnalyse, localDay } from './data/actions.js';
+import { setPlan } from './data/plan.js';
 import { WEB, blobUrl, waitKey } from './web.js';
 import { SCHEMA, physiquePrompt, lastScores, FOOD, FOOD_SYSTEM, foodPrompt, COACH, COACH_SYSTEM, coachPrompt, checkFood, checkCoach, checkAnalysis } from './data/prompts.js';
 
@@ -10,7 +11,7 @@ const plain = (v) => JSON.parse(JSON.stringify(v)), text = (v) => JSON.stringify
 
 /** The state as small documents, so a change only sends what changed. */
 export function split(s) {
-  const d = { 'app/core': { profile: s.profile, tweaks: s.tweaks, avoid: s.avoid, bought: s.bought, meals: s.meals, marks: s.marks, usual: s.usual, began: s.began }, 'app/active': { v: s.active }, 'app/chat': { list: s.chat }, 'app/weights': { list: s.weights }, 'app/photos': { list: s.photos } };
+  const d = { 'app/core': { profile: s.profile, tweaks: s.tweaks, avoid: s.avoid, bought: s.bought, meals: s.meals, marks: s.marks, usual: s.usual, began: s.began, own: s.own ?? null }, 'app/active': { v: s.active }, 'app/chat': { list: s.chat }, 'app/weights': { list: s.weights }, 'app/photos': { list: s.photos } };
   for (const l of s.logs) d[`logs/${l.id}`] = l;
   for (const a of s.analyses) d[`analyses/${a.id}`] = a;
   for (const f of s.foods) (d[`foods/${f.date}`] ||= { list: [] }).list.push(f);
@@ -31,7 +32,7 @@ export function changes(before, after) {
 
 let db = null, state = null, seen = {}, waiting = {}, sending = false, retry = 0, tell = () => {}, warn = () => {}, warned = false;
 const keep = () => { try { if (Object.keys(waiting).length) localStorage.setItem(waitKey(), text(waiting)); else localStorage.removeItem(waitKey()); } catch { /* private mode: the page still holds them */ } };
-const rebuild = () => { const d = { ...Object.assign({}, ...Object.values(seen)), ...waiting }; for (const p in d) if (d[p] === null) delete d[p]; state = join(d); return state; };
+const rebuild = () => { const d = { ...Object.assign({}, ...Object.values(seen)), ...waiting }; for (const p in d) if (d[p] === null) delete d[p]; state = join(d); setPlan(state.own); return state; };
 export const onChange = (f, w) => { tell = f; warn = w; return () => { tell = () => {}; warn = () => {}; }; };
 
 async function send() {
@@ -51,7 +52,7 @@ async function send() {
 }
 function change(fn) {
   if (!state) throw bad('Your data is still loading.');
-  const next = structuredClone(state); fn(next); const clean = plain(next);
+  const next = structuredClone(state); try { fn(next); } catch (e) { setPlan(state.own); throw e; } const clean = plain(next); setPlan(clean.own);
   Object.assign(waiting, changes(state, clean)); state = clean; keep(); send();
   return state;
 }

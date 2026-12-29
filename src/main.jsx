@@ -1,5 +1,5 @@
 import './native.js';      // first: it sets up what the rest needs inside the iPhone app
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/archivo/wdth.css';
 import './app.css';
@@ -7,6 +7,7 @@ import * as db from './api.js';
 import { AI, PROFILES, whoIsHere, needsInstall } from './web.js';
 import { Account } from './screens/Account.jsx';
 import { validProfile } from './data/food.js';
+import { Start } from './screens/Start.jsx';
 import { Ctx } from './context.js';
 import { Today, Train } from './screens/Home.jsx';
 import { Exercise } from './screens/Exercises.jsx';
@@ -25,26 +26,32 @@ class Safe extends React.Component {
   static getDerivedStateFromError() { return { broken: true }; }
   render() { return this.state.broken ? <main className="fail"><h1>This page didn't load</h1><p>Your data is safe.</p><button className="go" onClick={() => location.reload()}>Try again</button></main> : this.props.children; }
 }
+// Going back puts you where you were on that page. A new page starts at the top.
+history.scrollRestoration = 'manual';
+const seen = {}, visit = () => { const k = history.state?.k; if (k) return k; const n = `${Date.now()}${Math.random()}`; history.replaceState({ k: n }, ''); return n; };
+let here = visit(); addEventListener('scroll', () => { seen[here] = scrollY; }, { passive: true });
 function App({ who, isNew }) {
   const [state, setState] = useState(null), [error, setError] = useState(null);
-  const [route, setRoute] = useState(path);
+  const [{ route, y }, setRoute] = useState({ route: path(), y: 0 });
+  useLayoutEffect(() => { scrollTo(0, y); }, [route, y]);
   useEffect(() => db.onChange(setState, setError), []);
   useEffect(() => { db.getState().then(async (s) => {
     if (!isNew) return setState(s);
-    if (!validProfile(s.profile)) { if (!s.logs.length && !s.foods.length) s = await db.began(db.today()); location.hash = '#/food'; }      // a new person starts with their own numbers
+    if (!validProfile(s.profile) && !s.logs.length && !s.foods.length) s = await db.newcomer(db.today());      // someone new sets up their own plan first
     setState(s);
-  }).catch((e) => setError(e.message)); const f = () => { setRoute(path()); setError(null); scrollTo(0, 0); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
+  }).catch((e) => setError(e.message)); const f = () => { here = visit(); setRoute({ route: path(), y: seen[here] || 0 }); setError(null); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
   const [, wake] = useState(''); useEffect(() => { const f = () => { if (!document.hidden) wake(db.today()); }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);      // left open overnight: show the new day
   if (error && !state) return <main className="fail"><h1>Ascend can't load</h1><p>{error}</p><button className="go" onClick={() => location.reload()}>Try again</button></main>;
   if (!state) return <main className="boot" role="status"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 6 27 26h-6l-5-9.6L11 26H5z" /></svg><span className="sr">Loading Ascend</span></main>;
+  if (state.own?.setup) return <Ctx.Provider value={{ state, setState, setError, who }}><Safe><div className="alone"><Start /></div></Safe>{error && <div className="toast" role="alert"><span>{error}</span><button onClick={() => setError(null)}>Dismiss</button></div>}</Ctx.Provider>;
   const [page, id, ...more] = route.split('/');
-  const screens = { train: () => <Train tab={id} />, exercise: () => <Exercise key={id} id={id} />, workout: () => <Workout key={id || 'now'} kind={id} />, done: () => <Done />, food: () => <Food tab={id} rest={more} />, ...(AI ? { coach: () => <Coach /> } : {}), body: () => <Body tab={id} /> };
-  const screen = (screens[page] || (() => <Today />))(), tab = { exercise: 'train', workout: '', done: '' }[page] ?? page ?? '';
+  const screens = { train: () => <Train tab={id} />, exercise: () => <Exercise key={id} id={id} />, workout: () => <Workout key={id || 'now'} kind={id} />, done: () => <Done />, food: () => <Food tab={id} rest={more} />, ...(AI ? { coach: () => <Coach /> } : {}), body: () => <Body tab={id} />, ...(PROFILES ? { start: () => <Start /> } : {}) };
+  const screen = (screens[page] || (() => <Today />))(), tab = { exercise: 'train', start: 'train', workout: '', done: '' }[page] ?? page ?? '';
   return (
     <Ctx.Provider value={{ state, setState, setError, who }}>
       <nav className="nav" aria-label="Main">
         <a className="brand" href="#/" aria-label="Ascend, today"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 6 27 26h-6l-5-9.6L11 26H5z" /></svg><span>Ascend</span></a>
-        {TABS.map(([k, name, d]) => <a key={k} href={`#/${k}`} aria-current={tab === k ? 'page' : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>{name}</a>)}
+        {TABS.map(([k, name, d]) => <a key={k} href={`#/${k}`} aria-current={tab === k ? 'page' : undefined} onClick={() => { if (route === k) scrollTo({ top: 0, behavior: 'smooth' }); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>{name}</a>)}
       </nav>
       <Safe key={route}>{screen}</Safe>
       {error && <div className="toast" role="alert"><span>{error}</span><button onClick={() => setError(null)}>Dismiss</button></div>}

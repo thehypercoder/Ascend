@@ -80,14 +80,14 @@ function Session({ kind, from, own }) {
   const left = restEnd ? Math.ceil((restEnd - now) / 1000) : null, allDone = sets.every((x) => x.done), nextAt = w.items.findIndex((i, k) => k > w.at && !w.sets[i.id].every((x) => x.done)), last = nextAt < 0;
   useEffect(() => { if (left !== null && left <= 0 && rang.current !== restEnd) { rang.current = restEnd; if (left > -3) beep(); } }, [left]);
   const kg = sets.find((x) => !x.done)?.kg ?? sets.at(-1)?.kg, warm = warmups(item.id, kg), others = alternatives(item.id, w.items.map((i) => i.id)), bar = BAR[item.id];
-  const tools = [others.length && ['swap', 'swap', 'Swap'], warm.length && ['warm', 'flame', 'Warm-up'], bar !== undefined && kg > bar && ['plates', 'plate', 'Plates'], ['how', 'info', 'How to']].filter(Boolean);
+  const tools = [others.length && ['swap', 'swap', 'Swap'], warm.length && ['warm', 'flame', 'Warm-up'], bar !== undefined && kg > bar && ['plates', 'plate', 'Plates'], !e.own && ['how', 'info', 'How to']].filter(Boolean);
 
   return (
     <main className="workout">
-      <StageView className="sim" label={`3D simulation of ${e.name}`} deps={[item.id]} run={() => stage.exercise(item.id, e)}>
+      <StageView className="sim" label={`3D simulation of ${e.name}`} deps={[item.id]} run={() => (e.own ? stage.body({ highlight: { primary: e.primary, secondary: [] }, view: { az: e.group === 'Back' ? 156 : 24, pol: 85, r: 0.96, at: [0, -0.03, 0.88] } }) : stage.exercise(item.id, e))}>
         <a className="back" href="#/" aria-label="Back to today"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg></a>
         <i className="bar-top"><i style={{ width: `${(done / all.length) * 100}%` }} /></i>
-        {left !== null ? <div className="rest" data-over={left <= 0 || undefined} role="timer"><Ring value={Math.max(0, left)} max={restMax} size={116} width={9} label={`Rest, ${left} seconds left`}><b>{left > 0 ? clock(left) : 'Go'}</b></Ring><div><button onClick={() => { rang.current = null; setRest(Math.max(restEnd, Date.now()) + 30000); }}>+30 s</button><button onClick={() => setRest(null)}>Skip</button></div></div> : <Controls key={item.id} views={false} />}
+        {left !== null ? <div className="rest" data-over={left <= 0 || undefined} role="timer"><Ring value={Math.max(0, left)} max={restMax} size={116} width={9} label={`Rest, ${left} seconds left`}><b>{left > 0 ? clock(left) : 'Go'}</b></Ring><div><button onClick={() => { rang.current = null; setRest(Math.max(restEnd, Date.now()) + 30000); }}>+30 s</button><button onClick={() => setRest(null)}>Skip</button></div></div> : !e.own && <Controls key={item.id} views={false} />}
       </StageView>
       <section className="log">
         <h1>{e.name}</h1>

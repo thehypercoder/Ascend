@@ -36,7 +36,7 @@ export function check(t, e) {
   const kcal = Math.round(t.kcal - e.kcal), protein = Math.round(t.protein - e.protein), short = e.protein < t.protein * 0.9;
   if (!e.kcal) return { state: 'empty', text: 'Nothing logged yet' };
   if (e.kcal > t.kcal * 1.1) return { state: 'over', text: `${-kcal} kcal over${short ? `, ${protein} g protein short` : ''}` };
-  if (e.kcal < t.kcal * 0.9) return { state: 'under', text: `${kcal} kcal${protein > 0 ? ` and ${protein} g protein` : ''} to go` };
+  if (e.kcal < t.kcal * 0.9) return { state: 'under', text: `${kcal.toLocaleString('en-GB')} kcal${protein > 0 ? ` and ${protein} g protein` : ''} to go` };
   return short ? { state: 'protein', text: `Calories done, ${protein} g protein short` } : { state: 'hit', text: 'On target' };
 }
 

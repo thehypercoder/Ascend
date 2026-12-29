@@ -8,6 +8,7 @@ import { areaSets, calendar, topSet, diary, lines, doneSets, week } from '../dat
 import { StageView } from './Stage.jsx';
 import { stage } from '../three/stage.js';
 import { AREAS, DEFAULT_GOAL, SESSIONS } from '../data/plan.js';
+import { GOALS, ownPlan } from '../data/own.js';
 import { NATIVE } from '../native.js';
 import { WEB, AI, PROFILES, backup, readBackup, restore, hasKey, forgetKey, logOut } from '../web.js';
 import { LOOK } from '../data/prompts.js';
@@ -86,23 +87,23 @@ function Progress({ state }) {
 /** The public version keeps everything in this app only, so it can be saved to a file and put back. */
 /** Day by day: which workouts you did, and every exercise in them. */
 function Diary({ state }) {
-  const [more, setMore] = useState(false), all = diary(state.logs, state.marks), w = week(state.logs, db.today(), 0, state), gym = w.filter((d) => d.id), show = more ? all : all.slice(0, 7);
+  const own = ownPlan(state), [more, setMore] = useState(false), all = diary(state.logs, state.marks), w = week(state.logs, db.today(), 0, state), gym = w.filter((d) => d.id), show = more ? all : all.slice(0, 7);
   const name = (d) => new Date(`${d}T12:00`).toLocaleDateString('en-GB', { weekday: 'long' });
   return (
     <section className="diary"><h2>What you did</h2>
       <ol className="weekbar" aria-label={`${gym.filter((d) => d.done).length} of ${gym.length} gym workouts this week`}>{w.map((d) => <li key={d.date} data-s={d.done || (!d.id && d.eveningDone) ? 'done' : d.skipped || d.missed ? 'no' : undefined}><i>{(d.done || (!d.id && d.eveningDone)) && <Icon n="check" size={16} />}</i><small>{d.day}</small></li>)}</ol>
-      <p><b>{gym.filter((d) => d.done).length} of {gym.length}</b> gym workouts this week, <b>{w.filter((d) => d.eveningDone).length} of 7</b> at home</p>
+      <p><b>{gym.filter((d) => d.done).length} of {gym.length}</b> {own ? '' : 'gym '}workouts this week{w.some((d) => d.evening) && <>, <b>{w.filter((d) => d.eveningDone).length} of 7</b> at home</>}</p>
       {!all.length && <p className="note">Tap "Workout complete" on Today, and it shows up here with every exercise.</p>}
       {show.map((d, k) => <article key={d.date}><h3>{name(d.date)} <small>{db.nice(d.date)}</small></h3>
         {d.logs.map((l) => <details key={l.id} open={k === 0 || undefined}><summary><Icon n="check" size={20} /><span><b>{SESSIONS[l.session]?.name || 'Workout'}</b><small>{doneSets(l)} {doneSets(l) === 1 ? 'set' : 'sets'} · {l.minutes} min{l.quick ? ' · as planned' : ''}</small></span></summary><ul>{lines(l).map((x) => <li key={x.id}><Thumb id={x.id} /><b>{EXERCISES[x.id].name}</b><span>{x.text}</span></li>)}</ul></details>)}
-        {d.not.map((x) => <p className="notdone" key={x}>{x === 'gym' ? 'Gym workout' : 'Home workout'} not done</p>)}</article>)}
+        {d.not.map((x) => <p className="notdone" key={x}>{x === 'gym' ? (own ? 'Workout' : 'Gym workout') : 'Home workout'} not done</p>)}</article>)}
       {all.length > 7 && <button className="chip" onClick={() => setMore(!more)}>{more ? 'Show less' : `Show all ${all.length} days`}</button>}
     </section>
   );
 }
 function Profile() {
-  const { who } = useApp(), [sure, setSure] = useState(false);
-  return <section className="profile"><h2>{who}</h2><p className="note">Your own profile. Other people on this phone have their own, and none of it mixes.</p><div className="acts"><a className="chip" href="#/food">My food target</a>{sure ? <><button className="go small" onClick={logOut}>Log out</button><button className="chip" onClick={() => setSure(false)}>Stay</button></> : <button className="chip" onClick={() => setSure(true)}>Log out or switch</button>}</div>{sure && <p className="note">You need your password to get back in.</p>}</section>;
+  const { who, state } = useApp(), own = ownPlan(state), [sure, setSure] = useState(false);
+  return <section className="profile"><h2>{who}</h2><p className="note">Your own profile. Other people on this phone have their own, and none of it mixes.</p>{own && <p>{GOALS[own.goal].name}, {own.week.filter(Boolean).length} {own.week.filter(Boolean).length === 1 ? 'day' : 'days'} a week.</p>}<div className="acts"><a className="chip" href="#/start">{own ? 'Change my goal and plan' : 'Make my own plan'}</a><a className="chip" href="#/food">My food target</a>{sure ? <><button className="go small" onClick={logOut}>Log out</button><button className="chip" onClick={() => setSure(false)}>Stay</button></> : <button className="chip" onClick={() => setSure(true)}>Log out or switch</button>}</div>{sure && <p className="note">You need your password to get back in.</p>}</section>;
 }
 function Backup() {
   const { setError } = useApp(), [file, setFile] = useState(null), [found, setFound] = useState(null), [key, setKey] = useState(false), [busy, setBusy] = useState(false);

@@ -71,14 +71,23 @@ export function areaSets(logs, days = 7, now = Date.now()) {
   return out;
 }
 const add = (date, n) => { const d = new Date(`${date}T12:00`); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+/** A workout that is in the week more than once: which log belongs to which day. The same day first, then the earliest open one. */
+function sameAgain(logs, mon) {
+  const days = {}; for (let i = 0; i < 7; i++) { const date = add(mon, i), { id } = planFor(date); if (id) (days[id] ||= []).push(date); }
+  return Object.fromEntries(Object.entries(days).filter(([, l]) => l.length > 1).map(([id, l]) => {
+    const all = logs.filter((x) => x.session === id), on = {}; for (const d of l) { const k = all.findIndex((x) => dayOf(x.date) === d); if (k >= 0) [on[d]] = all.splice(k, 1); }
+    for (const d of l) if (!on[d] && all.length) on[d] = all.shift();
+    return [id, on];
+  }));
+}
 /**
  * A week of the plan, Monday first: [{date, day, id, evening, eveningDone, trained, done, missed, today}]. `ahead` = weeks from this one.
  * A session counts as done when you did it on any day of that week, so a missed day can be caught up.
  */
 export function week(logs, today, ahead = 0, { marks = {}, began } = {}) {
   const from = today < START ? START : today, mon = add(from, 7 * ahead - ((new Date(`${from}T12:00`).getDay() + 6) % 7)), end = add(mon, 7);
-  const mine = logs.filter((l) => dayOf(l.date) >= mon && dayOf(l.date) < end), had = new Set(mine.map((l) => dayOf(l.date))), did = new Set(mine.map((l) => l.session));
-  return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day, i) => { const date = add(mon, i), { id, evening } = planFor(date), done = !!id && did.has(id), skipped = !done && marks[date]?.gym === 'no', eveLog = mine.find((l) => l.session === evening && dayOf(l.date) === date); return { skipped, log: mine.find((l) => l.session === id), eveLog, eveSkipped: !eveLog && marks[date]?.home === 'no', date, day, id, evening, eveningDone: !!eveLog, trained: had.has(date), done, missed: !!id && !done && date < today && !(began && date < began), today: date === today }; });
+  const mine = logs.filter((l) => dayOf(l.date) >= mon && dayOf(l.date) < end), had = new Set(mine.map((l) => dayOf(l.date))), did = new Set(mine.map((l) => l.session)), again = sameAgain(mine, mon);
+  return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day, i) => { const date = add(mon, i), { id, evening } = planFor(date), twice = again[id], done = !!id && (twice ? !!twice[date] : did.has(id)), skipped = !done && marks[date]?.gym === 'no', eveLog = mine.find((l) => l.session === evening && dayOf(l.date) === date); return { skipped, log: twice ? twice[date] : mine.find((l) => l.session === id), eveLog, eveSkipped: !eveLog && marks[date]?.home === 'no', date, day, id, evening, eveningDone: !!eveLog, trained: had.has(date), done, missed: !!id && !done && date < today && !(began && date < began), today: date === today }; });
 }
 /** The day to train next: today if its session is still open, otherwise the next one in the plan. */
 export const upNext = (logs, today, own) => [...week(logs, today, 0, own), ...week(logs, today, 1, own)].find((d) => d.id && !d.done && !d.skipped && d.date >= today);
