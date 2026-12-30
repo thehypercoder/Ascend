@@ -54,7 +54,7 @@ export const ACTIONS = {
   undoQuick: (s, v) => { s.logs = s.logs.filter((l) => l.id !== v.id || !l.quick); },
   mark: (s, { date, slot, v }) => { need(isDate(date) && [...MEAL, 'gym', 'home'].includes(slot) && [null, 'no'].includes(v), 'That cannot be marked.'); mark(s, date, slot, v); },
   uneat: (s, { date, slot }) => { need(isDate(date) && MEAL.includes(slot), 'Unknown meal.'); s.foods = s.foods.filter((f) => f.date !== date || f.slot !== slot); },
-  usual: (s, { slot, list }) => { need(MEAL.includes(slot) && Array.isArray(list) && list.length === 3 && new Set(list).size === 3 && list.every((x) => options(slot).includes(x)), 'Pick three meals that fit there.'); s.usual = { ...s.usual, [slot]: list }; },
+  usual: (s, { slot, list }) => { need(MEAL.includes(slot) && Array.isArray(list) && new Set(list).size === list.length && list.every((x) => options(slot).includes(x)), 'Pick meals that fit there.'); s.usual = { ...s.usual, [slot]: list }; },
   plan: (s, v) => { const t = tweak(s.tweaks, v); need(t, 'That does not fit this workout.'); s.tweaks = t; },
   began: (s, { date }) => { need(isDate(date), 'Missing date'); s.began ||= date; },
   /** Someone new: they set up their own plan first, also when they close the app halfway. */

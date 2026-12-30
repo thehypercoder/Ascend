@@ -1,4 +1,4 @@
-// Three choices a meal, done or not done, editing the plan, and looking without starting.
+// Choices for every meal, done or not done, editing the plan, and looking without starting.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ACTIONS, empty, localDay } from '../src/data/actions.js';
@@ -11,23 +11,31 @@ import { targets, check } from '../src/data/food.js';
 import { split, join } from '../src/cloud.js';
 const t = targets({ sex: 'male', age: 25, height: 180, phase: 'recomp', activity: 'sit' }, 78), today = localDay();
 
-test('three choices for every meal, the planned one among them, and any mix fits the day', () => {
-  for (const [slot, l] of Object.entries(USUAL)) { assert.equal(l.length, 3); assert.ok(l.every((id) => options(slot).includes(id)), slot); }
-  for (let i = 0; i < 12; i++) {
-    const d = shift('2026-12-28', i), day = dayPlan(d, t);
-    for (const r of day) { assert.equal(r.choices.length, 3); assert.equal(new Set(r.choices.map((c) => c.id)).size, 3); assert.ok(r.choices.some((c) => c.id === r.meal.id)); }
-    for (let n = 0; n < 81; n++) {
-      const picks = {}; day.forEach((r, k) => { picks[r.slot] = r.choices[Math.floor(n / 3 ** k) % 3].id; });
-      const sum = dayPlan(d, t, { [d]: picks }).reduce((a, r) => ({ kcal: a.kcal + r.meal.kcal, protein: a.protein + r.meal.protein }), { kcal: 0, protein: 0 });
-      assert.equal(check(t, sum).state, 'hit', `${d} ${Object.values(picks)} ${sum.kcal} ${sum.protein}`);
-    }
+test('5 breakfasts and 10 lunches and dinners to swipe through, and any mix fits the day', () => {
+  const size = { breakfast: 5, lunch: 10, snack: 3, dinner: 10 }, seen = {};
+  for (const [slot, l] of Object.entries(USUAL)) { assert.equal(new Set(l).size, size[slot]); assert.ok(l.every((id) => options(slot).includes(id)), slot); }
+  assert.ok(!USUAL.lunch.some((id) => USUAL.dinner.includes(id)));
+  for (let i = 0; i < 12; i++) for (const r of dayPlan(shift('2026-12-28', i), t)) {
+    const ids = r.choices.map((c) => c.id), extra = r.slot === 'lunch' ? 1 : 0;                      // lunch also offers last night's dinner
+    assert.equal(ids.length, size[r.slot] + extra); assert.equal(new Set(ids).size, ids.length); assert.ok(ids.includes(r.meal.id)); (seen[r.slot] ||= new Set()).add(r.meal.id);
   }
+  assert.equal(seen.dinner.size, 10); assert.equal(seen.breakfast.size, 5);                           // the week does not repeat itself
+  const d = '2026-12-28', bad = [];
+  for (const breakfast of USUAL.breakfast) for (const lunch of options('lunch')) for (const snack of USUAL.snack) for (const dinner of USUAL.dinner) {
+    const sum = dayPlan(d, t, { [d]: { breakfast, lunch, snack, dinner } }).reduce((a, r) => ({ kcal: a.kcal + r.meal.kcal, protein: a.protein + r.meal.protein }), { kcal: 0, protein: 0 });
+    if (check(t, sum).state !== 'hit') bad.push(`${breakfast} ${lunch} ${snack} ${dinner} ${sum.kcal} ${sum.protein}`);
+  }
+  assert.deepEqual(bad.slice(0, 8), [], `${bad.length} mixes miss the target`);
   assert.ok(!usualOf('breakfast', {}, ['eggs']).includes('omelette')); assert.equal(usualOf('snack', {}, []).length, 3);
+  assert.ok(!dayPlan(d, t, {}, ['pork', 'prawns']).some((r) => r.choices.some((c) => c.grams.pork || c.grams.prawns)));
 });
-test('your own three replace the usual ones', () => {
-  const s = empty(); ACTIONS.usual(s, { slot: 'breakfast', list: ['shakshuka', 'egg_toast', 'overnight_oats'] });
-  assert.deepEqual(dayPlan('2026-12-30', t, {}, [], s.usual)[0].choices.map((c) => c.id), ['shakshuka', 'egg_toast', 'overnight_oats']);
-  for (const list of [['shakshuka'], ['shakshuka', 'shakshuka', 'omelette'], ['bolognese', 'omelette', 'shakshuka']]) assert.throws(() => ACTIONS.usual(s, { slot: 'breakfast', list }));
+test('your favourites come first and take turns in the plan', () => {
+  const s = empty(), mine = ['shakshuka', 'egg_toast', 'overnight_oats']; ACTIONS.usual(s, { slot: 'breakfast', list: mine });
+  const day = (i) => dayPlan(shift('2026-12-30', i), t, {}, [], s.usual)[0], ids = day(0).choices.map((c) => c.id);
+  assert.deepEqual(ids.slice(0, 3), mine); assert.equal(ids.length, 5);
+  for (let i = 0; i < 6; i++) assert.ok(mine.includes(day(i).meal.id));
+  ACTIONS.usual(s, { slot: 'breakfast', list: [] }); assert.deepEqual(usualOf('breakfast', s.usual), USUAL.breakfast);
+  for (const list of [['shakshuka', 'shakshuka', 'omelette'], ['nonsense'], ['bolognese', 'omelette', 'shakshuka']]) assert.throws(() => ACTIONS.usual(s, { slot: 'breakfast', list }));
 });
 test('eaten, not eaten, and undo', () => {
   const s = empty(); ACTIONS.mark(s, { date: today, slot: 'lunch', v: 'no' }); assert.equal(s.marks[today].lunch, 'no');

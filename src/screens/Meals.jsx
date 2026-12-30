@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { planTarget } from '../data/food.js';
-import { INGREDIENTS, AISLES, MEALS, SLOTS, options, usualOf, dayPlan, groceries, amount, mealPics, picture, shift } from '../data/meals.js';
+import { INGREDIENTS, AISLES, MEALS, SLOTS, options, dayPlan, groceries, amount, mealPics, picture, shift } from '../data/meals.js';
 import { BackButton, Icon, back } from './ui.jsx';
 import { useAct, useApp } from '../context.js';
 import { AI } from '../web.js';
@@ -10,8 +10,10 @@ const n0 = (n) => Math.round(n).toLocaleString('en-GB');
 const dayName = (d) => { const t = db.today(); return d === t ? 'Today' : d === shift(t, 1) ? 'Tomorrow' : new Date(`${d}T12:00`).toLocaleDateString('en-GB', { weekday: 'long' }); };
 export const Pic = ({ srcs, alt = '', className = '' }) => <span className={`pic-food ${className}`} data-n={srcs.length} data-cut={srcs[0]?.startsWith('/ing') || undefined}>{srcs.map((s, i) => <img key={s} src={db.asset(s)} alt={i ? '' : alt} loading="lazy" />)}</span>;
 const Rough = ({ t }) => (t.rough ? <a className="nudge" href="#/food"><Icon n="target" size={28} /><b>Add your age to size your portions</b></a> : null);
+/** Your swaps, and the planned meals you already ate: those stay the plan of that day. */
+const picksOf = (state) => { const all = { ...state.meals }; for (const f of state.foods) if (f.slot && MEALS[f.meal]) all[f.date] = { ...all[f.date], [f.slot]: f.meal }; return all; };
 /** Today's lunch only counts as leftovers if last night's dinner was really eaten. */
-const planOf = (state, date) => dayPlan(date, planTarget(state), state.meals, state.avoid, state.usual).map((x) => ({ ...x, leftover: x.leftover && (date > db.today() || state.foods.some((f) => f.date === shift(date, -1) && f.slot === 'dinner' && f.meal === x.meal?.id)) }));
+const planOf = (state, date) => dayPlan(date, planTarget(state), picksOf(state), state.avoid, state.usual).map((x) => ({ ...x, leftover: x.leftover && (date > db.today() || state.foods.some((f) => f.date === shift(date, -1) && f.slot === 'dinner' && f.meal === x.meal?.id)) }));
 
 /** What you logged for a meal instead of the planned one, or null. */
 const instead = (state, date, slot, meal) => { const f = state.foods.filter((x) => x.date === date && x.slot === slot); return f.length && !f.some((x) => x.meal === meal?.id) ? { name: f.map((x) => x.name).join(', '), kcal: f.reduce((n, x) => n + x.kcal, 0), protein: Math.round(f.reduce((n, x) => n + x.protein, 0)), pics: f.map(picture).find((x) => x.length) || [] } : null; };
@@ -21,7 +23,7 @@ export function DayCards({ state, date, strip }) {
   return <ul className={`mealcards${strip ? ' strip' : ''}`}>{planOf(state, date).map(({ slot, label, meal: plan, leftover }) => { const other = instead(state, date, slot, plan), meal = plan && other ? { ...plan, ...other } : plan; return <li key={slot}>{meal ? <a href={`#/food/meal/${date}/${slot}`}>{other && !other.pics.length ? <span className="pic-food own"><Icon n={AI ? 'camera' : 'pen'} size={34} /></span> : <Pic srcs={other ? other.pics : mealPics(meal.id)} />}{eaten.has(slot) && <i className="ate"><Icon n="check" size={18} /></i>}<small>{label}{other ? ', yours' : leftover && ', leftovers'}</small><b>{meal.name}</b><span>{n0(meal.kcal)} kcal · {meal.protein} g</span></a> : <p className="sub">{label}: nothing fits your food choices.</p>}</li>; })}</ul>;
 }
 
-/** Breakfast, lunch, snack and dinner: swipe between three choices, then one tap to check it off. */
+/** Breakfast, lunch, snack and dinner: swipe between the choices, then one tap to check it off. */
 export function MealPicker({ date }) {
   const { state } = useApp();
   return <div className="picker">{planOf(state, date).map((row) => <Slot key={`${date}${row.slot}`} date={date} {...row} />)}</div>;
@@ -60,13 +62,13 @@ function Swipe({ date, slot, label, meal, choices, leftover }) {
     </section>
   );
 }
-/** Which three meals you choose between. A new one takes the place of the first. */
+/** Your favourites for a meal: tap on, tap off. */
 function Usual({ state, act }) {
-  const [slot, setSlot] = useState('breakfast'), three = usualOf(slot, state.usual, state.avoid);
+  const [slot, setSlot] = useState('breakfast'), mine = state.usual?.[slot] || [];
   return (
-    <div className="avoidlist usual"><p className="sub">These three show up every day. Tap another meal to swap it in.</p>
+    <div className="avoidlist usual"><p className="sub">Tap the meals you like most. They come first when you swipe, and your week is planned with them. Pick none and all meals take turns.</p>
       <div className="seg" role="group" aria-label="Meal">{SLOTS.map(([k, n]) => <button key={k} aria-pressed={k === slot} onClick={() => setSlot(k)}>{n}</button>)}</div>
-      <ul>{options(slot, state.avoid).map((id) => <li key={id}><button className="pickmeal" aria-pressed={three.includes(id)} disabled={three.includes(id) || three.length < 3} onClick={() => act(() => db.setUsual(slot, [...three.slice(1), id]))}><Pic srcs={mealPics(id)} /><b>{MEALS[id].name}</b></button></li>)}</ul>
+      <ul>{options(slot, state.avoid).map((id) => <li key={id}><button className="pickmeal" aria-pressed={mine.includes(id)} onClick={() => act(() => db.setUsual(slot, mine.includes(id) ? mine.filter((x) => x !== id) : [...mine, id]))}><Pic srcs={mealPics(id)} /><b>{MEALS[id].name}</b></button></li>)}</ul>
     </div>
   );
 }
@@ -77,7 +79,7 @@ export function MealPlan({ state, act }) {
   return (
     <>
       <Rough t={t} />
-      <div className="acts"><button className="chip" aria-expanded={open === 'usual'} onClick={() => setOpen(open === 'usual' ? null : 'usual')}>My three choices</button><button className="chip" aria-expanded={open === 'avoid'} onClick={() => setOpen(open === 'avoid' ? null : 'avoid')}>Foods I don't eat{state.avoid.length ? ` (${state.avoid.length})` : ''}</button></div>
+      <div className="acts"><button className="chip" aria-expanded={open === 'usual'} onClick={() => setOpen(open === 'usual' ? null : 'usual')}>My favourites</button><button className="chip" aria-expanded={open === 'avoid'} onClick={() => setOpen(open === 'avoid' ? null : 'avoid')}>Foods I don't eat{state.avoid.length ? ` (${state.avoid.length})` : ''}</button></div>
       {open === 'usual' && <Usual state={state} act={act} />}
       {open === 'avoid' && <div className="avoidlist"><p className="sub">Tap what you don't eat. With a serious allergy, still check every label.</p><div>{Object.entries(INGREDIENTS).map(([id, x]) => <button key={id} aria-pressed={state.avoid.includes(id)} onClick={() => flip(id)}><img src={db.asset(`/ing/${id}.png`)} alt="" loading="lazy" />{x.name}</button>)}</div></div>}
       {days.map((d) => { const sum = planOf(state, d).reduce((a, { meal }) => [a[0] + (meal?.kcal || 0), a[1] + (meal?.protein || 0)], [0, 0]); return <section className="mealday" key={d}><h2>{dayName(d)} <small>{n0(sum[0])} kcal · {sum[1]} g protein</small></h2><DayCards state={state} date={d} /></section>; })}
@@ -114,7 +116,7 @@ export function Meal({ state, act, date, slot, start, log }) {
 }
 
 export function Groceries({ state, act }) {
-  const [days, setDays] = useState(7), t = planTarget(state), list = groceries(db.today(), days, t, state.meals, state.avoid, state.usual);
+  const [days, setDays] = useState(7), t = planTarget(state), list = groceries(db.today(), days, t, picksOf(state), state.avoid, state.usual);
   const all = Object.values(list).flat(), got = all.filter((x) => state.bought[x.id]).length;
   return (
     <>
