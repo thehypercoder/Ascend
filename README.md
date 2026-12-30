@@ -17,6 +17,12 @@ BodyParts3D, © The Database Center for Life Science licensed under CC Attributi
 
 ## On the phone: the public link
 
-<https://thehypercoder.github.io/Ascend/>, added to the home screen from Safari. One repository, `thehypercoder/Ascend`, two branches: `main` is the built app the phone opens, `source` is this code. Everything logged stays in the app on the phone (`src/web.js`), with a backup under Body, Progress.
+<https://thehypercoder.github.io/Ascend/>, added to the home screen from Safari. One repository, `thehypercoder/Ascend`, two branches: `main` is the built app the phone opens, `source` is this code. Everything logged stays in the app on the phone (`src/web.js`), with a backup in your profile (the round button at the top).
 
 `npm run web` builds it to `dist-web`. `web/publish.sh "What changed"` builds it and puts it online. The app looks for a new version whenever it is opened, and reloads itself, but never during a workout.
+
+## How it looks
+
+Black, graphite and one red. **Red means you did it** (complete, eaten, a trained muscle), **white means go** (start, next), graphite is everything else. One big condensed word stands behind the 3D figure at the top of a page, and the page slides over it. Few words, big numbers, no outlined boxes, a real picture for every meal and ingredient, and no photos of gym equipment: `src/three/` shows the exercise instead.
+
+Colours and spacing are the variables at the top of `src/app.css`. Look at a change on a phone-sized screen before you publish it, and at `/sheet.html` after you touch a movement: no hand or arm goes through a bench, a bar or the body, and `npm test` checks that too.

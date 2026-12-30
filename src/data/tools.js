@@ -1,6 +1,6 @@
 // The small gym tools: plates, warm-ups, swaps, records and what your muscles did lately.
 import { EXERCISES } from './exercises.js';
-import { AREAS, START, SESSIONS, planFor, minutes } from './plan.js';
+import { AREAS, START, SESSIONS, planFor, sessionFor, minutes } from './plan.js';
 import { e1rm } from './progress.js';
 
 /** Lifts loaded with plates on two sides, and what the empty bar or lever counts as. */
@@ -29,6 +29,8 @@ export function records(logs, log) {
   const before = logs.filter((l) => l.id !== log.id && l.date < log.date);
   return Object.keys(log.sets).filter((id) => { const old = Math.max(0, ...before.map((l) => best(id, l.sets[id]))); return EXERCISES[id] && old > 0 && best(id, log.sets[id]) > old + 1e-6; });
 }
+/** Whether one set beats everything before it, this workout included. A first time is not a record. */
+export const beats = (logs, id, set, earlier = []) => { const old = Math.max(0, ...logs.map((l) => best(id, l.sets[id]))); return old > 0 && best(id, [{ ...set, done: true }]) > Math.max(old, best(id, earlier)) + 1e-6; };
 export const topSet = (sets) => sets.filter((s) => s.done).reduce((a, s) => (!a || (s.kg || 0) * (1 + s.reps / 30) > (a.kg || 0) * (1 + a.reps / 30) || (!(s.kg || a.kg) && s.reps > a.reps) ? s : a), null);
 /** Total weight moved, counting both sides and both dumbbells. */
 export const volume = (log) => Math.round(Object.entries(log.sets).reduce((t, [id, sets]) => { const e = EXERCISES[id]; if (!e) return t; const x = (e.perSide ? 2 : 1) * (e.one ? 1 : /dumbbell/i.test(e.name) || e.station.name === 'Dumbbell wall' ? (e.perSide ? 1 : 2) : 1); return t + x * sets.filter((s) => s.done).reduce((a, s) => a + (s.kg || 0) * s.reps, 0); }, 0));
@@ -89,8 +91,30 @@ export function week(logs, today, ahead = 0, { marks = {}, began } = {}) {
   const mine = logs.filter((l) => dayOf(l.date) >= mon && dayOf(l.date) < end), had = new Set(mine.map((l) => dayOf(l.date))), did = new Set(mine.map((l) => l.session)), again = sameAgain(mine, mon);
   return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day, i) => { const date = add(mon, i), { id, evening } = planFor(date), twice = again[id], done = !!id && (twice ? !!twice[date] : did.has(id)), skipped = !done && marks[date]?.gym === 'no', eveLog = mine.find((l) => l.session === evening && dayOf(l.date) === date); return { skipped, log: twice ? twice[date] : mine.find((l) => l.session === id), eveLog, eveSkipped: !eveLog && marks[date]?.home === 'no', date, day, id, evening, eveningDone: !!eveLog, trained: had.has(date), done, missed: !!id && !done && date < today && !(began && date < began), today: date === today }; });
 }
+/** Hard sets a week the plan has for each muscle, most first. Helping muscles count half. Legs and cardio of your own come as they are. */
+export function planSets(priorities, tweaks) {
+  const out = {}; for (let i = 0; i < 7; i++) { const { id, evening } = planFor(add(START, i)); for (const s of [id, evening]) if (s) for (const x of sessionFor(s, priorities, tweaks).items) {
+    const e = EXERCISES[x.id]; let hit = false; for (const a of Object.values(AREAS)) { const n = a.muscles.some((m) => e.primary.includes(m)) ? x.sets : a.muscles.some((m) => e.secondary.includes(m)) ? x.sets / 2 : 0; if (n) { out[a.name] = (out[a.name] || 0) + n; hit = true; } }
+    if (!hit) out[e.group] = (out[e.group] || 0) + x.sets;
+  } }
+  return Object.entries(out).sort((a, b) => b[1] - a[1]);
+}
 /** The day to train next: today if its session is still open, otherwise the next one in the plan. */
 export const upNext = (logs, today, own) => [...week(logs, today, 0, own), ...week(logs, today, 1, own)].find((d) => d.id && !d.done && !d.skipped && d.date >= today);
+/**
+ * How steady you train. weeks = weeks in a row in which you trained on at least half of the planned days, so one missed day breaks nothing
+ * and the running week can only add. done and planned = workouts of the plan in the last 4 weeks.
+ */
+export function steady(logs, today, own = {}) {
+  const from = own.began && own.began > START ? own.began : START, days = new Set(logs.map((l) => dayOf(l.date))), out = { weeks: 0, done: 0, planned: 0 };
+  for (let a = 0, going = true; a > -520 && (going || a > -4); a--) {
+    const w = week(logs, today, a, own), plan = w.filter((d) => d.id && d.date >= from); if (!plan.length) break;
+    const did = w.filter((d) => days.has(d.date)).length;
+    if (going) { if (did >= Math.ceil(plan.length / 2)) out.weeks++; else if (a < 0) going = false; }
+    if (a > -4) for (const d of plan) if (d.done || d.date < today) { out.planned++; if (d.done) out.done++; }
+  }
+  return out;
+}
 /** Sets per day for the last `weeks` weeks, Monday first, for the training calendar. */
 export function calendar(logs, today, weeks = 14) {
   const sets = {}; for (const l of logs) { const d = dayOf(l.date); sets[d] = (sets[d] || 0) + doneSets(l); }

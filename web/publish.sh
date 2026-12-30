@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 npm run web
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 gh repo clone thehypercoder/Ascend "$T/site" -- -q
+find dist-web -name '* *' -delete      # "name 2.webp": copies iCloud makes of files on the Desktop
 rsync -a --delete --exclude .git dist-web/ "$T/site/"
 cd "$T/site"
 git add -A

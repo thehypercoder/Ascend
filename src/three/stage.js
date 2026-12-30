@@ -80,8 +80,10 @@ export class Stage {
   }
   unmount(el) { if (this.host === el) { this.ro?.disconnect(); this.x?.stop(); this.host = null; this.canvas.remove(); } }
   resize() {
-    const w = this.host?.clientWidth, h = this.host?.clientHeight;
-    if (this.x && w && h) { this.x.setSize(w, h, devicePixelRatio); if (this.view) this.frame(this.view, 0); }
+    const w = this.host?.clientWidth, h = this.host?.clientHeight, x = this.x; if (!x || !w || !h) return;
+    if (x._size.w !== w || x._size.h !== h || this.dpr !== devicePixelRatio) x.setSize(w, h, (this.dpr = devicePixelRatio));
+    if (this.view) this.frame(this.view, 0);
+    if (x.state.ready) x.update(0, performance.now() / 1000);      // a new size empties the picture: fill it again before anyone sees that
   }
   _clear() {
     this.kit?.dispose(); this.kit = null;
@@ -92,12 +94,19 @@ export class Stage {
     const { az, pol, r, at } = view, x = this.x;
     this.view = view;
     const target = new THREE.Vector3(at[0], at[2], -at[1]);
-        x._userMovedCamera = true;           // framing is ours, not the engine's
-    x.setInsets({ bottom: this.kit ? Math.min(130, x._size.h * 0.3) : this.host?.classList.contains('hero') ? Math.min(150, x._size.h * 0.26) : 0 });      // room for the player controls
+    x._userMovedCamera = true;           // framing is ours, not the engine's
+    x.setInsets(this._room(x._size));
     const distance = x._fit(r);
     x.rig.maxDistance = distance * 2;
     x.rig.animateTo({ target, distance, azimuth: az * RAD, polar: pol * RAD }, time);
     x._needsRender = true;
+  }
+  /** Room for what lies over the picture, measured from the page: the head comes up into the big word, and a movement stays clear of the buttons. */
+  _room({ w, h }) {
+    const el = this.host, q = (s) => el?.querySelector(s), on = (c) => el?.classList.contains(c), end = (e) => e.offsetTop + e.offsetHeight;
+    if (on('cover')) { const word = q('.word'), top = (word ? end(word) : h * 0.24) - 50, text = q('.cover-t'), bottom = on('figure') && text ? text.offsetHeight - 12 : h * 0.2; return { top, bottom: Math.max(bottom, h - top - w) }; }
+    if (on('demo')) { const segs = q('.segs'), knobs = q('.controls'), back = q('.back'); return { top: segs ? end(segs) + 6 : back ? back.offsetTop + 14 : 30, bottom: knobs ? h - knobs.offsetTop + 4 : 42 }; }
+    return this.kit ? { top: 40, bottom: Math.min(150, h * 0.26) } : {};
   }
   /** Play an exercise. `highlight` = {primary: [ids], secondary: [ids]}. */
   async exercise(id, highlight, { camera = true, animate = true } = {}) {
@@ -112,14 +121,14 @@ export class Stage {
     this.highlight(highlight);
     if (camera) this.frame(move.cam, 0);
   }
-  /** Standing figure with muscles lit. growth: Map(muscle id -> metres) for the goal body. */
-  async body({ highlight, growth = ATHLETE, spin = 0, view = { az: 24, pol: 84, r: 0.96, at: [0, -0.03, 0.88] }, time = 0 }) {
+  /** Standing figure with muscles lit, or coloured by `heat`. growth: Map(muscle id -> metres) for the goal body. */
+  async body({ highlight, heat, growth = ATHLETE, spin = 0, view = { az: 24, pol: 84, r: 0.96, at: [0, -0.03, 0.88] }, time = 0 }) {
     const job = ++this.job; await this.load(); if (job !== this.job) return;
     this._clear();
     this.grow(growth);
     this.solver.apply(this.solver.solve({ arms: { wrist: [0.15, -0.1, -0.49], pole: [0.4, 1, 0], pron: 1.1, grip: 0.35 }, legs: { ankle: [0.13, -0.08, 0.063], pole: [0.15, -1, 0], footAbs: [0, 0.2], toeAbs: true }, hips: { d: [0, 0, -0.006] } }));
     this.home = view;
-    this.highlight(highlight);
+    this.highlight(highlight, heat);
     this.x.rig.autoRotate = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : spin;
     this.frame(view, time);
   }
@@ -141,11 +150,26 @@ export class Stage {
     else { const m = new Map(); growth.forEach((v, id) => { for (const s of ['', '_left', '_right']) m.set(id + s, v); }); this.x.growth = m; }
     this.x._needsRender = true;
   }
-  highlight({ primary = [], secondary = [] } = {}) {
+  /** Lets the body grow or shrink to another shape before your eyes. */
+  melt(to, ms = 900) {
+    const x = this.x, from = x?.growth; if (!from || !(to instanceof Map)) return; const goal = new Map(); to.forEach((v, id) => { for (const s of ['', '_left', '_right']) goal.set(id + s, v); });
+    const t0 = performance.now(); let mine = from; const step = (t) => { if (x.growth !== mine) return; const k = Math.min(1, Math.max(0, t - t0) / ms), e = 1 - (1 - k) ** 3; mine = new Map(goal); if (k < 1) for (const [id, v] of goal) mine.set(id, (from.get(id) || 0) * (1 - e) + v * e); x.growth = mine; x._needsRender = true; if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+  /** Which muscles are lit. `heat` = {muscle: 0 to 1} colours them by how warm they still are instead. */
+  highlight({ primary = [], secondary = [] } = {}, heat = null) {
+    this.x.heat = heat && new Map(Object.entries(heat).flatMap(([m, v]) => ['', '_left', '_right'].map((s) => [m + s, v])));
     const map = {};
     const has = (id) => this.muscles.has(id);
     secondary.filter(has).forEach((m) => { map[m] = 'secondary'; }); primary.filter(has).forEach((m) => { map[m] = 'primary'; });
-    this.x.highlightMuscles(map);
+    this.x.highlightMuscles(map); this.lit = primary.filter(has);
+  }
+  /** The muscles you just trained swell and settle again. */
+  pump(size = 0.011) {
+    const x = this.x, from = x?.growth; if (!from || !this.lit?.length || this.kit || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const t0 = performance.now(), ids = this.lit.flatMap((m) => [m, `${m}_left`, `${m}_right`]); let mine = from;
+    const step = (t) => { if (x.growth !== mine) return; const k = Math.min(1, Math.max(0, t - t0) / 1500), add = size * Math.sin(Math.PI * Math.min(1, k * 3.2)) * (k < 0.3125 ? 1 : 0) + size * 0.35 * Math.sin(Math.PI * Math.min(1, Math.max(0, (k - 0.36) / 0.5))); mine = k < 1 ? new Map(from) : from; if (k < 1) for (const m of ids) mine.set(m, (from.get(m) || 0) + add); x.growth = mine; x._needsRender = true; if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
   }
   play(on) { const d = this.x?.driver; if (d) { d.playing = on; d.dirty = true; } }
   seek(f) { const d = this.x?.driver; if (d) { d.time = Math.min(f, 0.999) * d.duration; d.dirty = true; } }

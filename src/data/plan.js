@@ -49,7 +49,7 @@ export const WEEK = ['push', 'pull', 'delts', 'guns', 'torso', 'arms', null];
 /** The home session of a day: always abs. */
 const eveningOf = (id) => (mine ? (mine.abs ? (!id ? 'eve_rest' : Object.hasOwn(SESSIONS, `eve_${id}`) ? `eve_${id}` : 'eve_guns') : null) : `eve_${id || 'rest'}`);
 const weekOf = () => mine?.week || WEEK;
-export const START = '2026-12-28', DAYS = 60;        // a Monday, and how long the first goal runs
+export const START = '2026-12-28';        // a Monday. There is no end date: the goal is to keep training
 /** Day 1 is the start. Zero or less before it. */
 export const dayNumber = (date, from) => Math.round((Date.parse(date) - Date.parse(from || START)) / 864e5) + 1;
 /** What the plan has on a date: {id: gym session or null, evening: home session}. Nothing before the start. */

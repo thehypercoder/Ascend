@@ -835,6 +835,9 @@ export class MuscleExplorer {
 
   // ------------------------------------------------------------------ rendering
   /** Resolve state -> per-muscle uniforms. Cheap: a few hundred uniform writes, no allocations per muscle. */
+  /** ASCEND: the colour of a warm muscle: dark ember, orange, then red when it was just trained. */
+  _warm(v) { const c = new THREE.Color(0x8a3a1c); return v < 0.5 ? c.lerp(new THREE.Color(0xff7a38), v * 2) : c.set(0xff7a38).lerp(new THREE.Color(0xff1424), (v - 0.5) * 2); }
+
   _restyle() {
     const s = this.state;
     const db = this.muscleDb;
@@ -876,6 +879,7 @@ export class MuscleExplorer {
       const st = { rim: 0.16, dim: 1, opacity: 1, color: null, hatch: null };
       if (isSel && !selViaCover) Object.assign(st, { color: this._colors.selected, tint: 0.8, glow: 0.42, pulse: 0.25, rim: 1.0 });
       else if (role) Object.assign(st, { color: this._colors[role], tint: ROLE_STYLE[role].tint, glow: ROLE_STYLE[role].glow, pulse: s.pulse ? ROLE_STYLE[role].pulse : 0, rim: 0.3 });
+      else if (this.heat?.get(id) > 0.02) { const v = this.heat.get(id); Object.assign(st, { color: this._warm(v), tint: 0.5 + 0.48 * Math.min(1, v * 1.6), glow: 0.02 + 0.13 * v, pulse: 0, rim: 0.3 }); }      // ASCEND: how warm a muscle still is, 0 to 1
       else if (deepRole || selViaCover) st.dim = 0.9;
       if (selViaCover) Object.assign(st, { hatch: this._colors.selected, hatchAmount: 0.95, rim: 0.8 });
       else if (deepRole) Object.assign(st, { hatch: this._colors.deep, hatchAmount: ROLE_STYLE[deepRole].hatch, rim: Math.max(st.rim, 0.3) });

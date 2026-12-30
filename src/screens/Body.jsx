@@ -1,16 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../context.js';
-import { Icon, Ring, Spark, Tabs, Thumb } from './ui.jsx';
+import { Flex, Icon, Load, Ring, Roll, Sec, Seg, Spark, Tabs, Thumb } from './ui.jsx';
+import { Avatar, Head } from './Home.jsx';
 import { show } from './Exercises.jsx';
 import { EXERCISES } from '../data/exercises.js';
 import { history } from '../data/progress.js';
-import { areaSets, calendar, topSet, diary, lines, doneSets, week } from '../data/tools.js';
+import { areaSets, calendar, topSet, diary, lines, doneSets, steady, volume, week } from '../data/tools.js';
+import { recovery, shape, RANGE } from '../data/body.js';
 import { StageView } from './Stage.jsx';
 import { stage } from '../three/stage.js';
 import { AREAS, DEFAULT_GOAL, SESSIONS } from '../data/plan.js';
-import { GOALS, ownPlan } from '../data/own.js';
+import { GOALS, focusAreas, ownPlan } from '../data/own.js';
 import { NATIVE } from '../native.js';
-import { WEB, AI, PROFILES, backup, readBackup, restore, hasKey, forgetKey, logOut } from '../web.js';
+import { WEB, AI } from '../web.js';
 import { LOOK } from '../data/prompts.js';
 import * as db from '../api.js';
 
@@ -19,8 +21,10 @@ const FRONT = { az: 22, pol: 85, r: 0.8, at: [0, -0.03, 0.86] };
 
 export function Body({ tab }) {
   const { state } = useApp();
-  if (!AI) return <main className="page physique"><header className="head"><h1>Progress</h1></header><Progress state={state} /></main>;
-  return <main className="page physique"><header className="head"><h1>Body</h1><Tabs base="body" at={tab} label="Body" list={[['', 'Goal'], ['photos', 'Photos'], ['progress', 'Progress']]} /></header>{tab === 'photos' ? <Photos /> : tab === 'progress' ? <Progress state={state} /> : <><Goal a={state.analyses.findLast((x) => x.usable)} /><Refs /><footer className="credit">3D body adapted from <a href="https://github.com/cadenburleson/fitnit-anatomy">Fitnit Anatomy by Caden Burleson</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.</footer></>}</main>;
+  if (!AI) return <main className="today"><Progress state={state} /></main>;
+  const tabs = <Tabs base="body" at={tab} label="Body" list={[['', 'Goal'], ['photos', 'Photos'], ['progress', 'Progress']]} />;
+  if (tab === 'progress') return <main className="today"><Progress state={state} /></main>;
+  return <main className="page physique"><Head title="Body">{tabs}</Head>{tab === 'photos' ? <Photos /> : <><Goal a={state.analyses.findLast((x) => x.usable)} /><Refs /><footer className="credit">3D body adapted from <a href="https://github.com/cadenburleson/fitnit-anatomy">Fitnit Anatomy by Caden Burleson</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.</footer></>}</main>;
 }
 function usePhotos() {
   const { state, setState, setError } = useApp(), [busy, setBusy] = useState(null);
@@ -62,64 +66,83 @@ function Photos() {
   );
 }
 
-const HEAT = { az: 24, pol: 85, r: 0.9, at: [0, -0.03, 0.88] };
-function Progress({ state }) {
-  const [back, setBack] = useState(false), sets = areaSets(state.logs), cal = calendar(state.logs, db.today()), kg = state.weights.slice(-60);
-  const lit = (lo, hi) => Object.entries(sets).filter(([, n]) => n >= lo && n < hi).flatMap(([a]) => AREAS[a].muscles);
-  const lifts = [...new Set(state.logs.toReversed().flatMap((l) => Object.keys(l.sets)))].filter((id) => EXERCISES[id]).map((id) => ({ id, h: history(state.logs, id).filter((x) => x.v > 0) })).filter((x) => x.h.length).slice(0, 12);
+const TURN = { az: 24, pol: 86, r: 0.86, at: [0, -0.03, 1.0] };
+const hours = (h) => (h > 47 ? `${Math.round(h / 24)} days` : `${h} h`);
+/** Your body as it is today: what still recovers, what you trained this week, and how far you have come. */
+export function Progress({ state }) {
+  const [mode, setMode] = useState('ready'), [back, setBack] = useState(false), [at, setAt] = useState('now');
+  const rec = recovery(state.logs), left = Object.values(rec).map((x) => x.left), pct = Math.round(100 * (1 - left.reduce((a, b) => a + b, 0) / left.length)), sets = areaSets(state.logs), total = Math.round(state.logs.filter((l) => Date.now() - Date.parse(l.date) < 7 * 864e5).reduce((a, l) => a + doneSets(l), 0));
+  const [all, setAll] = useState(false), busy = Object.entries(rec).filter(([, x]) => x.left > 0).sort((a, b) => b[1].left - a[1].left), mus = (get) => Object.fromEntries(Object.entries(AREAS).flatMap(([a, x]) => x.muscles.map((m) => [m, get(a)])));
+  const heat = mode === 'ready' ? mus((a) => rec[a].left) : mode === 'week' ? mus((a) => Math.min(1, sets[a] / RANGE[1])) : null, view = (b) => ({ ...TURN, az: b ? 156 : 24 }), show = shape(state, at, focusAreas(ownPlan(state)));
+  const title = { ready: `${pct}%`, week: `${total} sets`, grow: { start: 'Day 1', now: 'Now', goal: 'Peak' }[at] }[mode], own = ownPlan(state), shot = `${state.logs.length}${mode}`;
+  const caption = { ready: 'recovered', week: 'in the last 7 days', grow: at === 'goal' ? (own ? GOALS[own.goal].name : 'Big and lean, abs showing') : at === 'start' ? 'Where you started' : `After ${state.logs.length} ${state.logs.length === 1 ? 'workout' : 'workouts'}` }[mode];
+  useEffect(() => { if (mode === 'grow') stage.load().then(() => stage.melt(show), () => {}); }, [at]);
   return (
     <>
-      <section className="goal first">
-        <StageView className="goal-stage" label="Muscles trained in the last 7 days" deps={[state.logs.length]} run={() => stage.body({ highlight: { primary: lit(8, 1e9), secondary: lit(1, 8) }, view: back ? { ...HEAT, az: 156 } : HEAT })}><button className="turn" onClick={() => { stage.frame(back ? HEAT : { ...HEAT, az: 156 }); setBack(!back); }} aria-label={back ? 'Show front' : 'Show back'}><Icon n="swap" /></button></StageView>
-        <div className="goal-t"><h2>Last 7 days</h2><dl className="bars">{Object.entries(sets).sort((a, b) => b[1] - a[1]).map(([a, n]) => <div key={a}><dt>{AREAS[a].name}</dt><dd><i data-g={n < 8 ? 'low' : undefined} style={{ width: `${Math.min(100, n * 5)}%` }} /><span>{Math.round(n)}</span></dd></div>)}</dl><p className="legend"><i className="k1" />8+ sets<i className="k2" />1 to 7</p></div>
-      </section>
-      <Diary state={state} />
-      {AI && <FromPhotos state={state} />}
-      <section><h2>Training days</h2><ol className="cal" aria-label={`${cal.filter((d) => d.sets).length} training days in 14 weeks`}>{cal.map((d) => <li key={d.date} title={`${db.nice(d.date)}: ${d.sets} sets`} data-l={d.future ? 'x' : !d.sets ? 0 : d.sets < 12 ? 1 : d.sets < 20 ? 2 : 3} />)}</ol></section>
-      <section><h2>Weight{kg.length > 0 && <small> {kg.at(-1).kg} kg</small>}</h2>{kg.length > 1 ? <Spark points={kg.map((p) => ({ x: Date.parse(p.date), y: p.kg }))} h={110} dots label={`Weight from ${kg[0].kg} to ${kg.at(-1).kg} kg`} /> : <a className="chip" href="#/food">Log your weight</a>}</section>
-      <section><h2>Strength</h2>{lifts.length ? <ul className="lifts">{lifts.map(({ id, h }) => { const up = Math.round((h.at(-1).v / h[0].v - 1) * 100); return <li key={id}><a href={`#/exercise/${id}`}><Thumb id={id} /><span><b>{EXERCISES[id].name}</b><small>{show(topSet(h.at(-1).sets), EXERCISES[id])}{h.length > 1 && <em data-up={up > 0 || undefined}> {up > 0 ? '+' : ''}{up}%</em>}</small></span><Spark points={h.slice(-20).map((x) => ({ x: Date.parse(x.date), y: x.v }))} h={46} w={92} label={`${EXERCISES[id].name} over time`} /></a></li>; })}</ul> : <a className="nudge" href="#/workout"><Icon n="dumbbell" size={28} /><b>Finish a workout to start your charts</b></a>}</section>
-      {PROFILES && <Profile />}
-      {WEB && <Backup />}
+      <StageView className="cover figure" label={{ ready: 'Muscles that are still recovering', week: 'Muscles trained in the last 7 days', grow: 'Your build' }[mode]} deps={[shot]} run={() => stage.body({ heat, highlight: {}, growth: show, view: view(back) })}>
+        <Flex className="word">{title}</Flex><p className="cap">{caption}</p>
+        <div className="cover-top"><header><h1>Progress</h1><Avatar /></header></div>
+        <button className="turn glass" onClick={() => { stage.frame(view(!back)); setBack(!back); }} aria-label={back ? 'Show front' : 'Show back'}><Icon n="turn" size={19} /></button>
+        <div className="cover-t">
+          {mode === 'grow' ? <><Seg label="Day" value={at} onChange={setAt} list={[['start', 'Day 1'], ['now', 'Now'], ['goal', 'Peak']]} /><p className="sub">It grows with every set you log, for as long as you keep going. It shows your work, it does not measure you.</p></>
+            : <><p className="warmth"><small>{mode === 'ready' ? 'Fresh' : 'Little'}</small><i /><small>{mode === 'ready' ? 'Just trained' : 'Plenty'}</small></p><p className="sub">{mode === 'ready' ? (busy.length ? `${busy.length === 1 ? `Your ${AREAS[busy[0][0]].name.toLowerCase()} need` : `${busy.length} muscles need`} more rest. The others are ready.` : 'Every muscle is ready to train.') : 'Hard sets in the last 7 days. Helping muscles count half.'}</p></>}
+          <Seg label="What to show" value={mode} onChange={(m) => { setMode(m); setAt('now'); }} list={[['ready', 'Recovery'], ['week', 'This week'], ['grow', 'My build']]} />
+        </div>
+      </StageView>
+      <div className="sheet">
+        {mode === 'ready' && busy.length > 0 && <section><Sec title="Still recovering" sub="An estimate, from the sets you did" /><ul className="heal">{(all ? busy : busy.slice(0, 6)).map(([a, x]) => <li key={a}><b>{AREAS[a].name}</b><i><i style={{ width: `${(1 - x.left) * 100}%` }} /></i><small>{hours(x.hours)}</small></li>)}</ul>{busy.length > 6 && !all && <button className="link" onClick={() => setAll(true)}>All {busy.length} muscles</button>}</section>}
+        {mode === 'week' && <section><Sec title="Sets in 7 days" sub="The lit part is where most people grow best" /><Load rows={Object.entries(sets).sort((a, b) => b[1] - a[1]).map(([a, x]) => [AREAS[a].name, Math.round(x)])} /></section>}
+        <Steady state={state} />
+        <Climb state={state} />
+        <Strength state={state} />
+        <Scale state={state} />
+        {AI && <FromPhotos state={state} />}
+        <Diary state={state} />
+      </div>
     </>
   );
 }
-
-/** The public version keeps everything in this app only, so it can be saved to a file and put back. */
-/** Day by day: which workouts you did, and every exercise in them. */
-function Diary({ state }) {
-  const own = ownPlan(state), [more, setMore] = useState(false), all = diary(state.logs, state.marks), w = week(state.logs, db.today(), 0, state), gym = w.filter((d) => d.id), show = more ? all : all.slice(0, 7);
-  const name = (d) => new Date(`${d}T12:00`).toLocaleDateString('en-GB', { weekday: 'long' });
+/** Showing up is the goal, so it comes first: weeks in a row, and every training day of the last 14 weeks. */
+function Steady({ state }) {
+  const { weeks, done, planned } = steady(state.logs, db.today(), state), cal = calendar(state.logs, db.today());
   return (
-    <section className="diary"><h2>What you did</h2>
-      <ol className="weekbar" aria-label={`${gym.filter((d) => d.done).length} of ${gym.length} gym workouts this week`}>{w.map((d) => <li key={d.date} data-s={d.done || (!d.id && d.eveningDone) ? 'done' : d.skipped || d.missed ? 'no' : undefined}><i>{(d.done || (!d.id && d.eveningDone)) && <Icon n="check" size={16} />}</i><small>{d.day}</small></li>)}</ol>
-      <p><b>{gym.filter((d) => d.done).length} of {gym.length}</b> {own ? '' : 'gym '}workouts this week{w.some((d) => d.evening) && <>, <b>{w.filter((d) => d.eveningDone).length} of 7</b> at home</>}</p>
-      {!all.length && <p className="note">Tap "Workout complete" on Today, and it shows up here with every exercise.</p>}
-      {show.map((d, k) => <article key={d.date}><h3>{name(d.date)} <small>{db.nice(d.date)}</small></h3>
-        {d.logs.map((l) => <details key={l.id} open={k === 0 || undefined}><summary><Icon n="check" size={20} /><span><b>{SESSIONS[l.session]?.name || 'Workout'}</b><small>{doneSets(l)} {doneSets(l) === 1 ? 'set' : 'sets'} · {l.minutes} min{l.quick ? ' · as planned' : ''}</small></span></summary><ul>{lines(l).map((x) => <li key={x.id}><Thumb id={x.id} /><b>{EXERCISES[x.id].name}</b><span>{x.text}</span></li>)}</ul></details>)}
-        {d.not.map((x) => <p className="notdone" key={x}>{x === 'gym' ? (own ? 'Workout' : 'Gym workout') : 'Home workout'} not done</p>)}</article>)}
-      {all.length > 7 && <button className="chip" onClick={() => setMore(!more)}>{more ? 'Show less' : `Show all ${all.length} days`}</button>}
-    </section>
+    <section><Sec title="Consistency" sub="A week counts when you train on half of your days" />
+      <div className="card steady"><div><p><b className="num"><Roll value={weeks} /></b><Icon n="flame" size={30} fill={weeks > 0} /><small>{weeks === 1 ? 'week' : 'weeks'} in a row</small></p><p><b className="num">{done}<i>/{planned}</i></b><small>workouts in 4 weeks</small></p></div>
+        <ol className="cal" aria-label={`${cal.filter((d) => d.sets).length} training days in 14 weeks`}>{cal.map((d) => <li key={d.date} title={`${db.nice(d.date)}: ${d.sets} sets`} data-l={d.future ? 'x' : !d.sets ? 0 : d.sets < 12 ? 1 : d.sets < 20 ? 2 : 3} />)}</ol></div></section>
   );
 }
-function Profile() {
-  const { who, state } = useApp(), own = ownPlan(state), [sure, setSure] = useState(false);
-  return <section className="profile"><h2>{who}</h2><p className="note">Your own profile. Other people on this phone have their own, and none of it mixes.</p>{own && <p>{GOALS[own.goal].name}, {own.week.filter(Boolean).length} {own.week.filter(Boolean).length === 1 ? 'day' : 'days'} a week.</p>}<div className="acts"><a className="chip" href="#/start">{own ? 'Change my goal and plan' : 'Make my own plan'}</a><a className="chip" href="#/food">My food target</a>{sure ? <><button className="go small" onClick={logOut}>Log out</button><button className="chip" onClick={() => setSure(false)}>Stay</button></> : <button className="chip" onClick={() => setSure(true)}>Log out or switch</button>}</div>{sure && <p className="note">You need your password to get back in.</p>}</section>;
-}
-function Backup() {
-  const { setError } = useApp(), [file, setFile] = useState(null), [found, setFound] = useState(null), [key, setKey] = useState(false), [busy, setBusy] = useState(false);
-  useEffect(() => { hasKey().then(setKey, () => {}); }, []);
-  const run = (fn) => async (e) => { setBusy(true); try { await fn(e); } catch (x) { if (x.name !== 'AbortError') setError(x.message); } setBusy(false); };
-  // Sharing needs a fresh tap, and a big backup takes a moment, so it is made first and saved with a second tap.
-  const save = run(async () => {
-    if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
-    else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
-    setFile(null);
-  });
-  const pick = run(async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) setFound(await readBackup(f)); });
+/** The climb: every set you did is height, from your first workout to now. It has no end. */
+function Climb({ state }) {
+  const W = 340, H = 150, DAY = 864e5, first = Math.min(...state.logs.map((l) => Date.parse(l.date)), Date.now() - DAY), span = Math.max(14, (Date.now() - first) / DAY), kg = state.logs.reduce((a, l) => a + volume(l), 0); let n = 0;
+  const pts = [[0, 0], ...state.logs.toSorted((a, b) => a.date.localeCompare(b.date)).map((l) => [(Date.parse(l.date) - first) / DAY, (n += doneSets(l))])], end = W * 0.84, X = (d) => 4 + (d / span) * (end - 4), top = Math.max(n, 40) * 1.2, Y = (v) => H - 8 - (v / top) * (H - 24), now = [X((Date.now() - first) / DAY), Y(n)];
+  const line = `${pts.map(([d, v], i) => `${i ? 'L' : 'M'}${X(d).toFixed(1)} ${Y(v).toFixed(1)}`).join('')}L${now[0].toFixed(1)} ${now[1].toFixed(1)}`, all = state.logs.length;
   return (
-    <section className="backup"><h2>Backup</h2><p className="note">Your data is only on this phone. Deleting Ascend from your home screen deletes it, so save a backup now and then.</p>
-      {found ? <><p>This replaces everything in Ascend with the backup.</p><div className="acts"><button className="go small" disabled={busy} onClick={run(async () => { await restore(found); location.hash = '#/'; location.reload(); })}>Replace</button><button className="chip" onClick={() => setFound(null)}>Cancel</button></div></>
-        : <div className="acts">{file ? <button className="go small" disabled={busy} onClick={save}>Save the file</button> : <button className="chip" disabled={busy} onClick={run(async () => setFile(await backup()))}>{busy ? 'Working…' : 'Make a backup'}</button>}<label className="chip">Restore<input type="file" accept=".json,application/json" onChange={pick} disabled={busy} /></label>{key && <button className="chip" onClick={run(async () => { await forgetKey(); setKey(false); })}>Remove Claude key</button>}</div>}
+    <section><Sec title="Your climb" sub="Every set takes you higher" />
+      <div className="card climb"><svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${n} sets since your first workout`}><path className="way" d={`M${now[0]} ${now[1]}L${W} ${Math.max(6, now[1] - (H - 8 - now[1]) * 0.2 - 4)}`} />{n > 0 && <><path className="hill" d={`${line}V${H}H4z`} /><path className="ridge" d={line} /></>}<circle className="halo" cx={now[0]} cy={now[1]} r="11" /><circle cx={now[0]} cy={now[1]} r="5" /></svg>
+        <dl className="tally">{[[all, all === 1 ? 'workout' : 'workouts'], [n, 'sets'], [kg, 'kg moved']].map(([v, l]) => <div key={l}><dd className="num"><Roll value={v} /></dd><dt>{l}</dt></div>)}</dl></div></section>
+  );
+}
+function Strength({ state }) {
+  const [more, setMore] = useState(false), all = [...new Set(state.logs.toReversed().flatMap((l) => Object.keys(l.sets)))].filter((id) => EXERCISES[id]).map((id) => ({ id, h: history(state.logs, id).filter((x) => x.v > 0) })).filter((x) => x.h.length).map((x) => ({ ...x, up: Math.round((x.h.at(-1).v / x.h[0].v - 1) * 100) })).sort((a, b) => b.up - a.up), list = more ? all : all.slice(0, 5);
+  return (
+    <section><Sec title="Strength" sub={all.length ? 'Since your first workout' : undefined} />{all.length ? <><ul className="gains">{list.map(({ id, h, up }) => <li key={id}><a href={`#/exercise/${id}`}><Thumb id={id} /><span><b>{EXERCISES[id].name}</b><small>{show(topSet(h.at(-1).sets), EXERCISES[id])}</small></span>{h.length > 1 && <Spark points={h.slice(-20).map((x) => ({ x: Date.parse(x.date), y: x.v }))} h={40} w={74} label={`${EXERCISES[id].name} over time`} />}{h.length > 1 && <strong className="num" data-up={up > 0 || undefined}>{up > 0 ? '+' : ''}{up}%</strong>}</a></li>)}</ul>{all.length > 5 && <button className="go small wide" data-tone="quiet" onClick={() => setMore(!more)}>{more ? 'Show less' : `All ${all.length} exercises`}</button>}</> : <a className="nudge" href="#/workout"><Icon n="dumbbell" size={28} /><b>Finish a workout to start your charts</b><Icon n="right" size={16} /></a>}</section>
+  );
+}
+function Scale({ state }) {
+  const kg = state.weights.slice(-60), up = kg.length > 1 ? Math.round((kg.at(-1).kg - kg[0].kg) * 10) / 10 : 0;
+  return <section><Sec title="Body weight" sub={kg.length > 1 ? `Since ${db.nice(kg[0].date)}` : undefined}>{kg.length > 0 && <a className="more" href="#/food">Weigh in<Icon n="right" size={14} /></a>}</Sec>{kg.length > 1 ? <div className="card scale"><p><b className="num">{kg.at(-1).kg}</b><small>kg</small><em>{up > 0 ? '+' : ''}{up} kg</em></p><Spark points={kg.map((p) => ({ x: Date.parse(p.date), y: p.kg }))} h={110} trend label={`Weight from ${kg[0].kg} to ${kg.at(-1).kg} kg`} /></div> : <a className="nudge" href="#/food"><Icon n="scales" size={28} /><b>Log your weight to start the chart</b><Icon n="right" size={16} /></a>}</section>;
+}
+/** Day by day: which workouts you did, and every exercise in them. */
+function Diary({ state }) {
+  const own = ownPlan(state), [more, setMore] = useState(false), all = diary(state.logs, state.marks), w = week(state.logs, db.today(), 0, state), gym = w.filter((d) => d.id), list = more ? all : all.slice(0, 5);
+  const name = (d) => new Date(`${d}T12:00`).toLocaleDateString('en-GB', { weekday: 'long' });
+  return (
+    <section className="diary"><Sec title="What you did" sub={`${gym.filter((d) => d.done).length} of ${gym.length} ${own ? '' : 'gym '}workouts this week${w.some((d) => d.evening) ? `, ${w.filter((d) => d.eveningDone).length} of 7 at home` : ''}`} />
+      {!all.length && <p className="note">Tap "Workout complete" on Today, and it shows up here with every exercise.</p>}
+      <ul className="log">{list.map((d) => <li key={d.date}><h3>{name(d.date)}<small>{db.nice(d.date)}</small></h3>
+        {d.logs.map((l) => <details key={l.id}><summary><i><Icon n="check" size={15} /></i><span><b>{SESSIONS[l.session]?.name || 'Workout'}</b><small>{doneSets(l)} {doneSets(l) === 1 ? 'set' : 'sets'}, {l.minutes} min{l.quick ? ', as planned' : ''}</small></span><Icon n="down" size={15} /></summary><ul>{lines(l).map((x) => <li key={x.id}><Thumb id={x.id} /><b>{EXERCISES[x.id].name}</b><span>{x.text}</span></li>)}</ul></details>)}
+        {d.not.map((x) => <p key={x}><i><Icon n="x" size={12} /></i>{x === 'gym' ? (own ? 'Workout' : 'Gym workout') : 'Home workout'} not done</p>)}</li>)}</ul>
+      {all.length > 5 && <button className="go small wide" data-tone="quiet" onClick={() => setMore(!more)}>{more ? 'Show less' : `All ${all.length} days`}</button>}
     </section>
   );
 }
@@ -134,7 +157,7 @@ function Goal({ a }) {
   return (
     <section className="goal">
       <StageView className="goal-stage" label="Your goal body in 3D" deps={[a?.id]} run={() => stage.body({ highlight: lit, growth: growth(k), view: back ? { ...FRONT, az: 158 } : FRONT })}>
-        <button className="turn" onClick={() => { stage.frame(back ? FRONT : { ...FRONT, az: 158 }); setBack(!back); }} aria-label={back ? 'Show front' : 'Show back'}><Icon n="swap" /></button>
+        <button className="turn" onClick={() => { stage.frame(back ? FRONT : { ...FRONT, az: 158 }); setBack(!back); }} aria-label={back ? 'Show front' : 'Show back'}><Icon n="turn" size={19} /></button>
       </StageView>
       <div className="goal-t">
         <h2>{own ? a.goal.headline : 'Big, lean, V-taper'}</h2>

@@ -1,7 +1,7 @@
 // What Ascend asks Claude, and how the answers are checked. Shared by the Mac version (server/ai.js) and the phone version (src/cloud.js).
-import { SESSIONS, WEEK, START, DAYS, dayNumber, planFor, AREAS, sessionFor, minutes } from './plan.js';
+import { SESSIONS, WEEK, START, planFor, AREAS, sessionFor, minutes } from './plan.js';
 import { EXERCISES, GROUPS } from './exercises.js';
-import { week, upNext } from './tools.js';
+import { week, upNext, steady } from './tools.js';
 import { dayPlan } from './meals.js';
 import { targets, planTarget, validProfile, cleanFood, sum, latestWeight, trend, PHASES } from './food.js';
 
@@ -90,7 +90,7 @@ export const COACH = {
 };
 export const COACH_SYSTEM = `You are the coach inside Ascend, a private training app with one user. You talk to that user.
 
-What they want: as much upper-body muscle as possible while lean and aesthetic (V-taper, round shoulders, full upper chest, visible abs), as fast as possible, fully natural. They like hard work. The look: very lean with visible veins, clearly defined abs, back and arms, round shoulders. They gave themselves 60 days for the first big change. Be honest that this shows as less fat and some new muscle, and that the full size takes years. They want bigger arms most of all, next to the abs. They train upper body only: never mention or suggest leg training. They train at the gym Monday to Saturday, do abs at home every day, and rest from the gym on Sunday. If lifts drop or they are worn out, cut the extra push-ups, rows and presses at home first, never the gym lifts. They train at a well equipped gym and at home with two 15 kg dumbbells and a yoga mat.
+What they want: as much upper-body muscle as possible while lean and aesthetic (V-taper, round shoulders, full upper chest, visible abs), fully natural. They like hard work. The look: very lean with visible veins, clearly defined abs, back and arms, round shoulders. There is no deadline: they want to reach that peak physique by training consistently, however long it takes. Value showing up week after week over speed, and never count down days. Be honest that the full size takes years. They want bigger arms most of all, next to the abs. They train upper body only: never mention or suggest leg training. They train at the gym Monday to Saturday, do abs at home every day, and rest from the gym on Sunday. If lifts drop or they are worn out, cut the extra push-ups, rows and presses at home first, never the gym lifts. They train at a well equipped gym and at home with two 15 kg dumbbells and a yoga mat.
 
 How you talk: like a good coach who knows their numbers. Direct, plain words, full sentences, answer first. No dashes as punctuation. Usually 1 to 3 short sentences, or a short list. Never more than 80 words unless they ask for detail. Use their real data below and say when something is missing. Give one clear recommendation. Use kg and kcal.
 
@@ -129,7 +129,7 @@ export function context(s, today) {
     days.length && `Earlier days: ${days.map((d) => `${d.slice(5)} ${Math.round(eaten(d).kcal)} kcal/${Math.round(eaten(d).protein)} g protein`).join(', ')}`,
     `Next session in the plan: ${next.id} on ${next.day} ${next.date}${s.active ? `. A ${s.active.session} workout is in progress` : ''}. Workouts done: ${s.logs.length}.`,
     `Fixed weekdays from ${START}, Monday to Sunday, the same every week: ${WEEK.map((x) => x || 'rest').join(', ')}. Any session can be done on another day by tapping it on the Today page. The home session can be added on any day.`,
-    `Day ${dayNumber(today)} of ${DAYS}. At home today: ${planFor(today).evening || 'none'}.`,
+    (({ weeks, done, planned }) => `Consistency: ${weeks} ${weeks === 1 ? 'week' : 'weeks'} in a row, ${done} of ${planned} planned workouts done in the last 4 weeks. At home today: ${planFor(today).evening || 'none'}.`)(steady(s.logs, today, s)),
     `This week: ${week(s.logs, today, 0, s).map((d) => `${d.day} ${d.id || 'rest'}${d.done ? ' done' : d.skipped ? ' skipped' : d.missed ? ' missed' : ''}`).join(', ')}`,
     `Sessions:\n${Object.keys(SESSIONS).map((id) => `- ${show(id)}`).join('\n')}`,
     `Possible swaps (same muscle group; not one already in that session):\n${[false, true].map((home) => `- in ${home ? 'home' : 'gym'} sessions: ${GROUPS.map((g) => `${g}: ${Object.entries(EXERCISES).filter(([, e]) => e.group === g && !!e.home === home).map(([id, e]) => `${e.name} [${id}]`).join(', ') || 'none'}`).join('; ')}`).join('\n')}`,

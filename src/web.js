@@ -110,7 +110,8 @@ if (PROFILES) {
   };
   window.claude = { use: async (name) => ({ db, assets, sample: AI ? { limits: async () => ({ images: { maxCount: 16 } }), json } : null })[name] ?? null };
   // iPhones keep an app frozen for days, so look for a new version on every return to it, but never in the middle of a workout.
-  if (import.meta.env.PROD) navigator.serviceWorker?.register('./sw.js').then((r) => document.addEventListener('visibilitychange', () => { if (!document.hidden && !location.hash.startsWith('#/workout')) r.update().catch(() => {}); })).catch(() => {});
+  const pictures = () => navigator.serviceWorker.ready.then((r) => r.active.postMessage('pictures'));      // the rest of the food pictures, for when there is no signal
+  if (import.meta.env.PROD) navigator.serviceWorker?.register('./sw.js').then((r) => { pictures(); document.addEventListener('visibilitychange', () => { if (document.hidden) return; pictures(); if (!location.hash.startsWith('#/workout')) r.update().catch(() => {}); }); }).catch(() => {});
 }
 
 /** Everything except the Claude key, as one file. */

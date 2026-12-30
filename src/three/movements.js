@@ -296,14 +296,14 @@ export const MOVEMENTS = {
 
   // ------------------------------------------------------------------ at home: two 15 kg dumbbells and a mat
   push_up: {
-    curve: LOWER, cam: { az: 58, pol: 70, r: 0.8, at: [0, 0.2, 0.32] },
+    curve: LOWER, cam: { az: 58, pol: 70, r: 0.94, at: [0, 0.1, 0.3] },
     pose: (s) => ({ ...prone(deg(l(24.5, 7, s))), fk: { Neck: [-0.18], Head: [-0.12] },
       arms: { handle: [0.27, -0.3, 0.075], bar: [-0.5, -1, 0], pole: lv([0.8, 0.8, 0.2], [0.9, 0.9, 0.5], s), sh: [0, l(0.12, -0.2, s)] } }),
     build(kit) { kit.mat(0.25); return twoDumbbells(kit, 0.07); },
   },
 
   plank: {
-    curve: [[0, 0], [2.4, 1, 'hold'], [4.8, 0, 'hold']], cam: { az: 62, pol: 74, r: 0.78, at: [0, 0.22, 0.22] },
+    curve: [[0, 0], [2.4, 1, 'hold'], [4.8, 0, 'hold']], cam: { az: 62, pol: 74, r: 0.92, at: [0, 0.12, 0.24] },
     pose: (s) => ({ ...prone(deg(l(9.7, 10.4, s))), fk: { Neck: [-0.12], Head: [-0.06] },
       arms: { u: [0.04, 0.04, -1], f: [-0.16, -1, -0.06], bar: [-0.05, 0, 1], sh: [0, 0.1] } }),
     build(kit) { kit.mat(0.25); return () => {}; },

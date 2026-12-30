@@ -93,14 +93,16 @@ const has = (id, l) => l.some((k) => ['p', 'c'].some((g) => k in MEALS[id].items
 export const KINDS = { chicken: ['Chicken', (id) => has(id, ['chicken_breast', 'chicken_thighs', 'turkey', 'ground_turkey'])], beef: ['Beef', (id) => has(id, ['steak', 'beef_mince', 'lamb'])], fish: ['Fish', (id) => has(id, ['salmon', 'smoked_salmon', 'tuna', 'cod', 'sea_bass', 'prawns'])], pork: ['Pork', (id) => has(id, ['pork', 'ham']) || 'bacon' in MEALS[id].items.x], veggie: ['Meat-free', (id) => !['chicken', 'beef', 'fish', 'pork'].some((k) => KINDS[k][1](id))], quick: ['Quick', (id) => MEALS[id].mins <= 15] };
 /** Meals that match typed words: the name or anything in them. */
 export function find(ids, text) { const w = text.toLowerCase().split(/[^a-z]+/).filter(Boolean); return w.length ? ids.filter((id) => { const all = [MEALS[id].name, ...['p', 'c', 'x'].flatMap((g) => Object.keys(MEALS[id].items[g]).map((k) => INGREDIENTS[k].name))].join(' ').toLowerCase(); return w.every((x) => all.includes(x)); }) : ids; }
+/** Dishes people type, and the meal here that looks like it. Nothing looks like a peach or a pear, and no picture is better than a wrong one. */
+const DISHES = { pancake: 'banana_pancakes', omelet: 'omelette', omelette: 'omelette', 'french toast': 'french_toast', muesli: 'raspberry_muesli', burger: 'beef_burger', hamburger: 'beef_burger', cheeseburger: 'double_burger', 'chicken burger': 'beef_burger', pizza: 'pizza', carbonara: 'carbonara', lasagna: 'lasagna', lasagne: 'lasagna', bolognese: 'bolognese', 'spaghetti bolognese': 'bolognese', 'pad thai': 'pad_thai', ramen: 'chicken_ramen', pho: 'beef_pho', 'fried rice': 'chicken_fried_rice', paella: 'shrimp_paella', curry: 'chicken_potato_curry', 'butter chicken': 'red_curry_chicken', chili: 'beef_chilli', stew: 'beef_stew', soup: 'black_bean_soup', burrito: 'chicken_burrito', taco: 'fish_tacos', wrap: 'chicken_wrap', sandwich: 'turkey_sandwich', kebab: 'beef_kebab', souvlaki: 'chicken_skewers', shawarma: 'chicken_shawarma', falafel: 'falafel_pita', meatball: 'meatball_couscous', schnitzel: 'pork_cutlet', stroganoff: 'stroganoff', 'chicken salad': 'chicken_spinach_salad', hummus: 'hummus', tzatziki: 'tzatziki', smoothie: 'strawberry_smoothie', 'protein shake': 'protein_shake', fruit: 'fruit_almonds', peach: null, pear: null, nutella: null, 'protein bar': null, 'rice cake': null };
 /** Every way to say an ingredient: its own name, without a final s, and the words people type. */
-const SAID = Object.entries({ ...Object.fromEntries(Object.entries(INGREDIENTS).map(([id, x]) => [x.name.toLowerCase().replace(/(?<=[a-z]{3})s$/, ''), id])), ...WORDS });
+const SAID = Object.entries({ ...Object.fromEntries(Object.entries(INGREDIENTS).map(([id, x]) => [x.name.toLowerCase().replace(/(?<=[a-z]{3})s$/, ''), id])), ...WORDS, ...Object.fromEntries(Object.entries(DISHES).map(([w, id]) => [w, id && { meal: id }])) });
 /** Pictures for a logged food: the meal's own, or the ingredient its name mentions first. */
 export function picture(f) {
   if (f.meal && MEALS[f.meal]) return mealPics(f.meal);
   const s = f.name.toLowerCase(); let best = null;
   for (const [w, id] of SAID) { const at = s.search(new RegExp(`\\b${w}`)); if (at >= 0 && (!best || at < best[0] || (at === best[0] && w.length > best[2]))) best = [at, id, w.length]; }
-  return best ? [ingPic(best[1])] : [];
+  return !best?.[1] ? [] : best[1].meal ? mealPics(best[1].meal) : [ingPic(best[1])];
 }
 export const ingPic = (id) => `/ing/${id}.webp`;
 /** The name of anything in the kitchen. */
