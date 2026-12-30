@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { planTarget } from '../data/food.js';
-import { INGREDIENTS, AISLES, MEALS, SLOTS, options, dayPlan, groceries, amount, mealPics, picture, shift } from '../data/meals.js';
+import { INGREDIENTS, AISLES, MEALS, SLOTS, options, dayPlan, groceries, amount, ingPic, mealPics, picture, shift } from '../data/meals.js';
 import { BackButton, Icon, back } from './ui.jsx';
 import { useAct, useApp } from '../context.js';
 import { AI } from '../web.js';
@@ -81,7 +81,7 @@ export function MealPlan({ state, act }) {
       <Rough t={t} />
       <div className="acts"><button className="chip" aria-expanded={open === 'usual'} onClick={() => setOpen(open === 'usual' ? null : 'usual')}>My favourites</button><button className="chip" aria-expanded={open === 'avoid'} onClick={() => setOpen(open === 'avoid' ? null : 'avoid')}>Foods I don't eat{state.avoid.length ? ` (${state.avoid.length})` : ''}</button></div>
       {open === 'usual' && <Usual state={state} act={act} />}
-      {open === 'avoid' && <div className="avoidlist"><p className="sub">Tap what you don't eat. With a serious allergy, still check every label.</p><div>{Object.entries(INGREDIENTS).map(([id, x]) => <button key={id} aria-pressed={state.avoid.includes(id)} onClick={() => flip(id)}><img src={db.asset(`/ing/${id}.png`)} alt="" loading="lazy" />{x.name}</button>)}</div></div>}
+      {open === 'avoid' && <div className="avoidlist"><p className="sub">Tap what you don't eat. With a serious allergy, still check every label.</p><div>{Object.entries(INGREDIENTS).map(([id, x]) => <button key={id} aria-pressed={state.avoid.includes(id)} onClick={() => flip(id)}><img src={db.asset(ingPic(id))} alt="" loading="lazy" />{x.name}</button>)}</div></div>}
       {days.map((d) => { const sum = planOf(state, d).reduce((a, { meal }) => [a[0] + (meal?.kcal || 0), a[1] + (meal?.protein || 0)], [0, 0]); return <section className="mealday" key={d}><h2>{dayName(d)} <small>{n0(sum[0])} kcal · {sum[1]} g protein</small></h2><DayCards state={state} date={d} /></section>; })}
       <p className="credit">Food pictures: <a href="https://www.themealdb.com">TheMealDB</a>. The brands shown are only examples.</p>
     </>
@@ -106,7 +106,7 @@ export function Meal({ state, act, date, slot, start, log }) {
         {other && !done && log(() => setOther(false))}
         {swap && !done && <ul className="swaps strip">{options(slot, state.avoid).filter((id) => id !== meal.id).map((id) => <li key={id}><button onClick={() => { setSwap(false); act(() => db.setMeal(date, slot, id)); }}><Pic srcs={mealPics(id)} /><b>{MEALS[id].name}</b></button></li>)}</ul>}
         <h2>Ingredients</h2>
-        <ul className="ings">{Object.entries(meal.grams).map(([id, g]) => <li key={id}><img src={db.asset(`/ing/${id}.png`)} alt="" loading="lazy" /><span><b>{INGREDIENTS[id].name}</b><small>{amount(id, g)}</small></span></li>)}</ul>
+        <ul className="ings">{Object.entries(meal.grams).map(([id, g]) => <li key={id}><img src={db.asset(ingPic(id))} alt="" loading="lazy" /><span><b>{INGREDIENTS[id].name}</b><small>{amount(id, g)}</small></span></li>)}</ul>
         <p className="note">One portion, weighed raw. {slot === 'dinner' ? 'Double it for tomorrow\'s lunch.' : ''}</p>
         <h2>Cook</h2>
         <ol className="cues">{meal.steps.map((s) => <li key={s}>{s}</li>)}</ol>
@@ -123,7 +123,7 @@ export function Groceries({ state, act }) {
       <div className="groc-top"><div className="seg" role="group" aria-label="How many days">{[3, 7].map((d) => <button key={d} aria-pressed={d === days} onClick={() => setDays(d)}>{d} days</button>)}</div><span className="stat"><Icon n="cart" /><b>{got}/{all.length}</b></span>{got > 0 && <button className="link" onClick={() => act(db.clearBought)}>Start over</button>}</div>
       <i className="meter big-meter"><i style={{ width: `${all.length ? (got / all.length) * 100 : 0}%` }} /></i>
       {Object.entries(list).map(([aisle, items]) => <section key={aisle} className="aisle"><h2>{AISLES[aisle]}</h2>{aisle === 'meat' && days > 3 && <p className="sub">Freeze what you cook after day 2.</p>}
-        <ul className="shop">{items.map(({ id, g }) => <li key={id}><button aria-pressed={!!state.bought[id]} onClick={() => act(() => db.setBought(id, !state.bought[id]))}><span className="shop-pic"><img src={db.asset(`/ing/${id}.png`)} alt="" loading="lazy" /><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17.5 19.5 7" /></svg></span><b>{INGREDIENTS[id].name}</b><span>{amount(id, g)}</span>{INGREDIENTS[id].buy && <small>{INGREDIENTS[id].buy}</small>}</button></li>)}</ul></section>)}
+        <ul className="shop">{items.map(({ id, g }) => <li key={id}><button aria-pressed={!!state.bought[id]} onClick={() => act(() => db.setBought(id, !state.bought[id]))}><span className="shop-pic"><img src={db.asset(ingPic(id))} alt="" loading="lazy" /><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17.5 19.5 7" /></svg></span><b>{INGREDIENTS[id].name}</b><span>{amount(id, g)}</span>{INGREDIENTS[id].buy && <small>{INGREDIENTS[id].buy}</small>}</button></li>)}</ul></section>)}
       <p className="note">Not listed: salt, pepper, vinegar, paprika, cumin, chilli.</p>
       <p className="credit">Food pictures: <a href="https://www.themealdb.com">TheMealDB</a>. The brands shown are only examples, any brand works.</p>
     </>

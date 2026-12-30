@@ -4,7 +4,7 @@ A personal training app for one person and one gym. Double-click **Start Ascend.
 
 - `src/data/plan.js`: the plan, by weekday. `src/data/exercises.js`: the exercise library.
 - `src/data/food.js`: calorie and protein targets, and the weight trend.
-- `src/data/meals.js`: meals, ingredients, portion sizes and the grocery list. Food pictures from [TheMealDB](https://www.themealdb.com).
+- `src/data/cookbook.js`: the meals. `src/data/pantry.js`: the ingredients. `src/data/meals.js`: portion sizes, the plan and the grocery list. Food pictures from [TheMealDB](https://www.themealdb.com) and the free photos listed in `src/data/credits.js`.
 - `src/three/movements.js`: how the 3D figure performs each exercise. `kit.js` builds the equipment, `solver.js` poses the body.
 - `server/ai.js`: the coach, food estimates and the connection to Claude. `server/api.js`: storage. Workouts and photos are saved in `data/` on this Mac. Removed photos go to `data/removed/`.
 - The AI features use Claude Code, which must be installed and signed in on this Mac. Data leaves the Mac only when you use one: Analyse sends your photos, a food estimate sends what you typed or photographed, and the coach sends your numbers and chat, never your photos.

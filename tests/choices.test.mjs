@@ -6,10 +6,12 @@ import { WEEK, SESSIONS, sessionFor, planFor } from '../src/data/plan.js';
 import { EXERCISES } from '../src/data/exercises.js';
 import { week, upNext, areaSets, doneSets, live } from '../src/data/tools.js';
 import { target } from '../src/data/progress.js';
-import { USUAL, options, usualOf, dayPlan, shift } from '../src/data/meals.js';
+import { USUAL, SLOTS, MEALS, INGREDIENTS, SPICES, KINDS, options, usualOf, dayPlan, groceries, portion, picture, mealPics, ingPic, find, amount, shift } from '../src/data/meals.js';
+import { existsSync, readdirSync } from 'node:fs';
 import { targets, check } from '../src/data/food.js';
 import { split, join } from '../src/cloud.js';
 const t = targets({ sex: 'male', age: 25, height: 180, phase: 'recomp', activity: 'sit' }, 78), today = localDay();
+const share = (g, slot) => { const s = SLOTS.find((x) => x[0] === slot)[2]; return { kcal: g.kcal * s, protein: g.protein * s, fat: g.fat * s }; };
 
 test('5 breakfasts and 10 lunches and dinners to swipe through, and any mix fits the day', () => {
   const size = { breakfast: 5, lunch: 10, snack: 3, dinner: 10 }, seen = {};
@@ -20,14 +22,31 @@ test('5 breakfasts and 10 lunches and dinners to swipe through, and any mix fits
     assert.equal(ids.length, size[r.slot] + extra); assert.equal(new Set(ids).size, ids.length); assert.ok(ids.includes(r.meal.id)); (seen[r.slot] ||= new Set()).add(r.meal.id);
   }
   assert.equal(seen.dinner.size, 10); assert.equal(seen.breakfast.size, 5);                           // the week does not repeat itself
-  const d = '2026-12-28', bad = [];
-  for (const breakfast of USUAL.breakfast) for (const lunch of options('lunch')) for (const snack of USUAL.snack) for (const dinner of USUAL.dinner) {
-    const sum = dayPlan(d, t, { [d]: { breakfast, lunch, snack, dinner } }).reduce((a, r) => ({ kcal: a.kcal + r.meal.kcal, protein: a.protein + r.meal.protein }), { kcal: 0, protein: 0 });
+  const d = '2026-12-28', bad = [], made = {}, plate = (slot, id) => made[slot + id] ||= portion(id, share(t, slot));
+  for (const breakfast of USUAL.breakfast) for (const lunch of USUAL.lunch) for (const snack of USUAL.snack) for (const dinner of USUAL.dinner) {
+    const sum = [['breakfast', breakfast], ['lunch', lunch], ['snack', snack], ['dinner', dinner]].reduce((a, [slot, id]) => ({ kcal: a.kcal + plate(slot, id).kcal, protein: a.protein + plate(slot, id).protein }), { kcal: 0, protein: 0 });
     if (check(t, sum).state !== 'hit') bad.push(`${breakfast} ${lunch} ${snack} ${dinner} ${sum.kcal} ${sum.protein}`);
   }
   assert.deepEqual(bad.slice(0, 8), [], `${bad.length} mixes miss the target`);
   assert.ok(!usualOf('breakfast', {}, ['eggs']).includes('omelette')); assert.equal(usualOf('snack', {}, []).length, 3);
   assert.ok(!dayPlan(d, t, {}, ['pork', 'prawns']).some((r) => r.choices.some((c) => c.grams.pork || c.grams.prawns)));
+});
+test('the whole cookbook: every meal fits the plate of very different people', () => {
+  assert.ok(Object.keys(MEALS).length >= 150 && Object.keys(INGREDIENTS).length >= 140); const bad = [];
+  for (const [p, kg, kcal, protein] of [[{ sex: 'male', age: 25, height: 180, phase: 'recomp', activity: 'sit' }, 78, 0.09, 0.9], [{ sex: 'male', age: 28, height: 190, phase: 'gain', activity: 'move' }, 92, 0.09, 0.86], [{ sex: 'female', age: 30, height: 165, phase: 'cut', activity: 'sit' }, 60, 0.26, 0.7]]) {
+    const g = targets(p, kg); for (const [slot] of SLOTS) for (const id of options(slot)) { const want = share(g, slot), m = portion(id, want); if (Math.abs(m.kcal / want.kcal - 1) > kcal || m.protein / want.protein < protein) bad.push(`${id} ${slot} ${kg} kg: ${m.kcal}/${Math.round(want.kcal)} kcal, ${m.protein}/${Math.round(want.protein)} g`); for (const [k, v] of Object.entries(m.grams)) if (!(v > 0) || !amount(k, v)) bad.push(`${id} ${k} ${v}`); }
+  }
+  assert.deepEqual(bad, []);
+});
+test('every meal and ingredient has its own picture, and every recipe names what is in it', () => {
+  const pub = new URL('../public', import.meta.url).pathname, have = (d) => readdirSync(`${pub}/${d}`).map((f) => f.replace('.webp', '')).sort();
+  assert.deepEqual(have('ing'), [...Object.keys(INGREDIENTS), ...Object.keys(SPICES)].sort()); for (const id of Object.keys(MEALS)) for (const f of mealPics(id)) assert.ok(existsSync(pub + f), f);
+  assert.equal(have('meals').filter((id) => !MEALS[id]).length, 0); assert.equal(new Set(Object.values(MEALS).map((m) => m.name)).size, Object.keys(MEALS).length);
+  for (const [id, m] of Object.entries(MEALS)) { assert.ok(m.steps.length >= 1 && m.steps.every((x) => /^[A-Z].*[.?!]$/.test(x)), id); for (const g of ['p', 'c', 'x']) for (const k of Object.keys(m.items[g])) assert.ok(INGREDIENTS[k], `${id}: ${k}`); for (const k of m.s) assert.ok(SPICES[k], `${id}: ${k}`); }
+  assert.deepEqual(picture({ name: '200 g grilled chicken breast' }), [ingPic('chicken_breast')]);
+  for (const id of options('dinner')) assert.equal(Object.values(KINDS).slice(0, 5).filter(([, f]) => f(id)).length >= 1, true, id);
+  assert.ok(find(options('dinner'), 'salmon').length >= 4 && find(options('dinner'), 'xyz').length === 0);
+  const list = groceries('2026-12-28', 7, t); assert.ok(Object.keys(list).length >= 5 && list.spices.every((x) => SPICES[x.id])); const b = empty(); ACTIONS.bought(b, { id: 'cumin', on: true }); assert.ok(b.bought.cumin);
 });
 test('your favourites come first and take turns in the plan', () => {
   const s = empty(), mine = ['shakshuka', 'egg_toast', 'overnight_oats']; ACTIONS.usual(s, { slot: 'breakfast', list: mine });

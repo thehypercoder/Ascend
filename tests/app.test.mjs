@@ -111,7 +111,7 @@ test('storage: workouts and photos are saved, and other sites cannot write', asy
   await Promise.all([1, 2, 3].map((n) => j('/finish', { method: 'POST', body: JSON.stringify({ id: `w${n}`, sets: {} }) })));
   await j('/finish', { method: 'POST', body: JSON.stringify({ id: 'w1', sets: {} }) });
   assert.equal((await j('/state'))[1].logs.length, 3);
-  const jpg = fs.readFileSync(`${root}public/meals/bolognese.jpg`), png = fs.readFileSync(`${root}ios/Assets.xcassets/AppIcon.appiconset/icon.png`);
+  const jpg = Buffer.concat([Buffer.from('ffd8ffe000104a464946000101000048004800', 'hex'), Buffer.alloc(2000, 7), Buffer.from('ffd9', 'hex')]), png = fs.readFileSync(`${root}ios/Assets.xcassets/AppIcon.appiconset/icon.png`);
   assert.equal((await j('/photo?view=front&date=2026-01-02', { method: 'POST', body: jpg }))[0], 200);
   const [, s] = await j('/photo?view=back&date=2026-01-01', { method: 'POST', body: png });
   assert.deepEqual(s.photos.map((p) => p.view), ['back', 'front']);
@@ -165,7 +165,7 @@ test('storage: food, weight, profile and the coach context', async (t) => {
 test('meals: pictures exist, days hit the target, groceries cover the plan', async () => {
   const M = await import('../src/data/meals.js');
   assert.ok(!fs.existsSync(`${root}public/gym`), 'no gym equipment photos');
-  for (const id of Object.keys(M.INGREDIENTS)) assert.ok(fs.existsSync(`${root}public/ing/${id}.png`), id);
+  for (const id of Object.keys(M.INGREDIENTS)) assert.ok(fs.existsSync(`${root}public/ing/${id}.webp`), id);
   for (const id of Object.keys(M.MEALS)) for (const p of M.mealPics(id)) assert.ok(fs.existsSync(`${root}public${p}`), p);
   for (const phase of ['gain', 'recomp', 'cut']) for (const kg of [60, 80, 100]) {
     const t = targets({ sex: 'male', age: 25, height: 180, activity: 'sit', phase }, kg);
@@ -180,7 +180,7 @@ test('meals: pictures exist, days hit the target, groceries cover the plan', asy
   for (const [id, n] of Object.entries(need)) assert.ok(g(7, [])[id] >= n - 1e-6, id);
   assert.ok(!('eggs' in g(7, ['eggs']))); assert.deepEqual(M.groceries('2026-12-26', 7, t, {}, Object.keys(M.INGREDIENTS)), {});
   assert.equal(M.dayPlan('2026-12-27', t, { '2026-12-26': { dinner: 'bolognese' } })[1].meal.id, 'bolognese');
-  assert.deepEqual([M.picture({ name: 'Eggs fried in butter' }), M.picture({ name: 'Grilled chicken with rice' }), M.picture({ name: 'Mystery' })], [['/ing/eggs.png'], ['/ing/chicken_breast.png'], []]);
+  assert.deepEqual([M.picture({ name: 'Eggs fried in butter' }), M.picture({ name: 'Grilled chicken with rice' }), M.picture({ name: 'Mystery' })], [['/ing/eggs.webp'], ['/ing/chicken_breast.webp'], []]);
 });
 
 test('photos: every muscle is scored, bad answers are cleaned and scores stay on one scale', async () => {

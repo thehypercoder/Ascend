@@ -4,7 +4,7 @@ import { EXERCISES } from './exercises.js';
 import { GOALS, LEVELS, PLACES, FOCUS, MUSCLES, weekFor, ownPlan, focusAreas } from './own.js';
 import { PHASES, validProfile, cleanFood } from './food.js';
 import { lastSets } from './progress.js';
-import { INGREDIENTS, SLOTS, options, shift } from './meals.js';
+import { INGREDIENTS, SPICES, SLOTS, options, shift } from './meals.js';
 
 export const SIDES = ['front', 'side', 'back', 'abs', 'arms'], VIEWS = [...SIDES, 'reference'];
 export const empty = () => ({ logs: [], active: null, photos: [], analyses: [], profile: null, foods: [], weights: [], chat: [], tweaks: {}, meals: {}, avoid: [], bought: {}, marks: {}, usual: {}, began: null, own: null });
@@ -102,7 +102,7 @@ export const ACTIONS = {
     for (const d of Object.keys(s.meals)) if (d < shift(localDay(), -45)) delete s.meals[d];
   },
   avoid: (s, { list }) => { need(Array.isArray(list) && list.every((x) => Object.hasOwn(INGREDIENTS, x)), 'Unknown food.'); s.avoid = [...new Set(list)]; },
-  bought: (s, v) => { need(Object.hasOwn(INGREDIENTS, v.id), 'Unknown food.'); if (v.on) s.bought[v.id] = true; else delete s.bought[v.id]; },
+  bought: (s, v) => { need(Object.hasOwn(INGREDIENTS, v.id) || Object.hasOwn(SPICES, v.id), 'Unknown food.'); if (v.on) s.bought[v.id] = true; else delete s.bought[v.id]; },
   clearBought: (s) => { s.bought = {}; },
   adjust: (s, { change }) => { need([150, -150].includes(change), 'That change is not possible.'); if (!validProfile(s.profile)) return; s.profile.adjust = Math.max(-600, Math.min(600, (s.profile.adjust || 0) + change)); s.profile.adjustedAt = localDay(); },
   weight: (s, v) => { need(isDate(v.date), 'Missing date'); need(setWeight(s, v.date, +v.kg), 'Check your weight. It should be in kg.'); },

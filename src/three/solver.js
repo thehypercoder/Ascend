@@ -158,13 +158,16 @@ export class PoseSolver {
         if (h.length() < 0.05) { const a = end.clone().sub(p0).normalize(); h = a.clone().cross(pole.clone().addScaledVector(a, -pole.dot(a))); }
         ik = { mid, end, h: h.normalize() };
         tgt = end;
+        if (spec.turn !== undefined) spec.pron = spec.turn * PI / 180;      // the forearm's own turn: -30 palm up, 60 hammer, 95 palm down
+        else {
         const bar = d(spec.bar || [-1, 0, 0]);
         const g = f.clone().addScaledVector(bar, -f.dot(bar)).normalize();
         const x = bar.clone().multiplyScalar(sgn), z = g.negate(), y = z.clone().cross(x);
-        Hd = mul(new THREE.Matrix4().makeBasis(x, y, z), this.Rref[S + 'Hand']);
+        Hd = mul(new THREE.Matrix4().makeBasis(x, y, z), this.Rref[S + 'Hand']); }
       } else if (spec.handle) {
         // hold a handle: `handle` is its centre, `bar` the direction of the thumb side along it
-        const h = mv(spec.handle), bar = mv(spec.bar || [-1, 0, 0]).normalize();
+        const C = spec.rel === 'chest' ? mul(M.Spine2, inv(this.R.Spine2)) : null;      // a point on the standing figure's chest, carried along
+        const h = mv(spec.handle), bar = mv(spec.bar || [-1, 0, 0]).normalize(); if (C) { h.applyMatrix4(C); bar.copy(dir(C, bar)); pole.copy(dir(C, pole)); }
         tgt = h.clone();
         for (let i = 0; i < 6; i++) {
           ik = twoBone(p0, tgt, pole, this.L1, this.L2);
@@ -197,7 +200,7 @@ export class PoseSolver {
       if (Hd) {
         const q = new THREE.Quaternion().setFromRotationMatrix(mul(Hd, inv(rot(mul(roll0, P[S + 'Hand'])))));
         phi = 2 * Math.atan2(v3(q.x, q.y, q.z).dot(yf), q.w);
-        phi = sgn * ((((sgn * phi + 0.6) % (2 * PI)) + 2 * PI) % (2 * PI) - 0.6);
+        phi = sgn * ((((sgn * phi + 1.6) % (2 * PI)) + 2 * PI) % (2 * PI) - 1.6);      // a forearm turns about 170 degrees, never past its limit and round
         M[S + 'ForeArmRoll'] = mul(roll0, Ry(phi));
         M[S + 'Hand'] = Hd.clone().setPosition(end);
       } else {
